@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+.taste-skill/
+test-results/
+playwright-report/
+coverage/
+package-lock.json
+src-tauri/gen/schemas/
+src-tauri/gen/android/**/build/
+
+# Standalone design reference, not application source.
+docs/color-options.html

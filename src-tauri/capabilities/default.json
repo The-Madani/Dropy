@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-capability",
+  "description": "Local Dropy window: save dialog and scoped file writes. No remote window permissions.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-save",
+    "fs:allow-open",
+    "fs:allow-write",
+    "fs:allow-seek"
+  ]
+}
