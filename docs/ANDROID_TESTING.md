@@ -43,11 +43,19 @@ extract it and install the `.apk` on the phone. The artifact is retained until M
 later builds are available in the repository's **Actions → Android preview** workflow.
 The minimum Android version is 7 (API 24). Successful assembly does not establish physical
 device compatibility; Android 12 installation and transfers are still pending.
+The ZIP is about 92 MB; the extracted debug APK is 336,706,194 bytes (about 337 MB).
+Its debug symbols are retained, so this is not a measurement of an optimized release.
 
 The ZIP's SHA-256, as recorded by GitHub, is:
 
 ```text
 837db24c20ddddd52185ad142832f32dd48b480215fb078f6e8dc4a2c676142a
+```
+
+The extracted APK's SHA-256 is:
+
+```text
+92190902a1a09693bb64a40cae1c31283fd514621f070b06a6436466f772a331
 ```
 
 ## Build an Android preview from source

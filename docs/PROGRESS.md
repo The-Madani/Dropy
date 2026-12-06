@@ -111,6 +111,16 @@ bwrap --bind / / --dev-bind /dev /dev \
   Download and installation instructions are in the [device-testing checklist](ANDROID_TESTING.md).
   APK assembly is complete; installation and transfers on the owner's Android 12 phone
   remain the next gate.
+- The downloaded artifact matches GitHub's published SHA-256. The extracted APK's manifest
+  confirms minimum API 24, target API 37, no maximum SDK and both ARM ABIs. `apksigner` verifies
+  its v2 signature at API 24; `zipalign -c -P 16 4` passes and all ARM64 load segments use
+  16 KiB alignment. The debug APK is 336,706,194 bytes; the outer artifact ZIP is 91,650,615
+  bytes. These are development artifacts with retained debug symbols, not optimized release
+  size measurements. The local verification report is `.cache/android-preview/verification.json`.
+- Rebuilt the ordinary Linux preview with bundled production web assets and `custom-protocol`,
+  then launched it. Its embedded health and LAN configuration endpoints both return HTTP 200.
+  Prepared a Persian-named text file, an empty file and a deterministic 16 MiB resume fixture
+  with SHA-256 values in ignored `.cache/device-test` for the owner's physical test.
 
 ### Build-directory size
 
