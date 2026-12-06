@@ -107,9 +107,12 @@ report the TLS/binary-IPC file round-trip separately. The `peerConnection` and `
 fields continue to report WebView API availability; native TLS does not require them. The
 Linux CI job uses Xvfb and uploads this report. The probe alone does not prove disconnected
 network operation; the earlier isolated startup report remains separate evidence.
-The transfer result also records `reconnected` and `reconnectOffset`. This checks native
-transport recovery at a known offset; it does not exercise the engine's approval UI,
-receiver storage or automatic checkpoint negotiation between two devices.
+The transfer result also records `reconnected`, `reconnectOffset` and
+`privateStorageVerified`. Received chunks now pass through the production private-cache sink
+and are read back through the filesystem plugin to verify their size and SHA-256. Cancellation
+then removes the staging file. This checks actual filesystem permissions and native transport
+recovery at a known offset; it does not exercise the save dialog, Android document providers,
+the engine's approval UI or automatic checkpoint negotiation between two devices.
 
 For reproducibility the Tauri application now commits its own `Cargo.lock`; the standalone
 native core retains its independent lockfile. Generated Tauri schema files stay untracked.

@@ -11,6 +11,7 @@ export default defineConfig([
     '**/dist/**',
     '**/target/**',
     '.taste-skill/**',
+    '.cache/**',
     'test-results/**',
     'playwright-report/**',
     'coverage/**',

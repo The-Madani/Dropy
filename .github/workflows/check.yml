@@ -65,7 +65,7 @@ jobs:
       - run: npm run build
       - name: Check the real Tauri host and permissions
         run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets --locked
-      - name: Launch Linux and round-trip a file through native TLS and binary IPC
+      - name: Check Linux TLS reconnection, binary IPC and private disk staging
         run: xvfb-run -a npm run desktop:probe
       - uses: actions/upload-artifact@v4
         if: always()

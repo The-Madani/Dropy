@@ -81,5 +81,5 @@ if (result.code !== 0 || report.startupPassed !== true || report.nativeTransferP
   );
 }
 console.log(
-  'Native startup, TLS reconnection and the 2 MiB file round-trip passed. WebRTC availability is reported separately.',
+  'Native startup, TLS reconnection, private disk staging and the 2 MiB file round-trip passed. WebRTC availability is reported separately.',
 );

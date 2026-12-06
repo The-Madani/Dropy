@@ -1,6 +1,8 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { decodeChunk, encodeChunk } from '../../../packages/protocol/src';
 import { NativeTransport } from './services/native-transport';
+import { makeNativeSink } from './services/native-storage';
+import { BaseDirectory, open, readDir } from '@tauri-apps/plugin-fs';
 import type { TransportEvents } from './services/transport';
 
 declare global {
@@ -26,6 +28,7 @@ export async function runNativeTransportProbe() {
   const reconnectOffset = file.size / 2;
   let expectedInterruption = false;
   const id = crypto.randomUUID();
+  const sink = await makeNativeSink({ id, name: file.name, size: file.size, mime: file.type });
   const digest = sha256.create();
   const connection = new Promise<void>((resolve) => {
     resolveOpen = resolve;
@@ -83,7 +86,7 @@ export async function runNativeTransportProbe() {
       await second.send(data);
     }
   };
-  firstEvents.message = (data) => {
+  firstEvents.message = async (data) => {
     if (typeof data === 'string') {
       throw new Error('The probe expected a binary file chunk.');
     }
@@ -91,6 +94,7 @@ export async function runNativeTransportProbe() {
     if (chunk.id !== id || chunk.offset !== received) {
       throw new Error('The native probe received an out-of-order chunk.');
     }
+    await sink.write(chunk.data, chunk.offset);
     received += chunk.data.byteLength;
     chunks++;
     digest.update(new Uint8Array(chunk.data));
@@ -134,11 +138,40 @@ export async function runNativeTransportProbe() {
       const actual = Array.from(digest.digest(), (value) =>
         value.toString(16).padStart(2, '0'),
       ).join('');
-      const expected = Array.from(sha256(bytes), (value) =>
+      const expectedDigest = sha256(bytes);
+      const expected = Array.from(expectedDigest, (value) =>
         value.toString(16).padStart(2, '0'),
       ).join('');
       if (actual !== expected) {
         throw new Error('The native file checksum did not match.');
+      }
+      const options = { baseDir: BaseDirectory.AppCache };
+      const entries = (await readDir('dropy-receive', options)).filter((entry) => entry.isFile);
+      if (entries.length !== 1) {
+        throw new Error('The probe expected one private staging file.');
+      }
+      const staged = await open(`dropy-receive/${entries[0].name}`, { ...options, read: true });
+      const storedHash = sha256.create();
+      const buffer = new Uint8Array(64 * 1024);
+      let storedBytes = 0;
+      try {
+        let count;
+        while ((count = await staged.read(buffer))) {
+          storedHash.update(buffer.subarray(0, count));
+          storedBytes += count;
+        }
+      } finally {
+        await staged.close();
+      }
+      if (
+        storedBytes !== file.size ||
+        storedHash.digest().some((value, i) => value !== expectedDigest[i])
+      ) {
+        throw new Error('The private staging file checksum did not match.');
+      }
+      await sink.abort();
+      if ((await readDir('dropy-receive', options)).length) {
+        throw new Error('The cancelled staging file was not removed.');
       }
       return {
         passed: true,
@@ -149,6 +182,7 @@ export async function runNativeTransportProbe() {
         binaryIpc: true,
         reconnected: true,
         reconnectOffset,
+        privateStorageVerified: true,
       };
     })();
     return await Promise.race([
@@ -165,5 +199,6 @@ export async function runNativeTransportProbe() {
     clearTimeout(timer);
     first.close();
     second.close();
+    await sink.abort();
   }
 }

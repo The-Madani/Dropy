@@ -42,14 +42,14 @@ Each received chunk is acknowledged after its storage write completes. The sende
 
 Native TLS uses length-prefixed text/binary frames with a 64 KiB payload limit, eight-message Rust queues and bounded connection/handshake attempts. The frontend has a 128-frame / 2 MiB send cap and polls for another received frame only after the engine has processed the previous one. Binary IPC carries individual protocol frames; whole-file base64 and unbounded callbacks are avoided. At most eight native peers are registered in the local window.
 
-Completion is sent only after the byte count and digest agree and the sink finalizes. In the web app this means received into local temporary storage; a separate user action saves the file. Native storage closes the chosen file first. A checksum protects integrity and is not an independent authentication mechanism.
+Completion is sent only after the byte count and digest agree and the sink finalizes. In the web app this means received into local temporary storage; a separate user action saves the file. Native receives stage in private app cache; after verification, a save dialog selects the destination and a bounded 64 KiB copy writes it sequentially. The output closes before completion. A checksum protects integrity and is not an independent authentication mechanism.
 
 ## Data and permissions
 
 - Settings: localStorage. Secret socket resume token: sessionStorage. History metadata: IndexedDB (200 latest entries).
 - Outgoing File objects, text contents, active transfer checkpoints and hashes: live session memory.
 - Incoming web files: OPFS with quota checks, else bounded memory; Blob URLs point to local content. Temporary copies are removed on dismissal, cancellation or later age-based cleanup.
-- Native: Tauri dialog-granted file scope, restricted to the main local window. No remote-origin IPC permission. Save prompts precede writes. No automatic deletion of user-selected partial files.
+- Native: Tauri dialog-granted destination scope and a private `$APPCACHE/dropy-receive` staging scope, restricted to the main local window. No remote-origin IPC permission. Staging files are removed after export, cancellation or age-based cleanup. Save prompts follow verification; export failures can leave a partial user-selected document, which is never deleted automatically. Android uses the system document picker without broad storage permission. API 37+ requests local-network access; API 24–36 uses `INTERNET` for LAN sockets.
 - Server: in-memory devices/invitations/authorizations only; websocket hello deadline, payload limit, heartbeat, bounded clients and pairing-attempt limits. No file payload persistence.
 
 ## Failure boundaries

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-capability",
-  "description": "Local Dropy window: save dialog and scoped file writes. No remote window permissions.",
+  "description": "Local Dropy window: private receive staging and user-selected document output.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -9,8 +9,17 @@
     "allow-native-peer",
     "dialog:allow-save",
     "fs:allow-open",
+    "fs:allow-mkdir",
+    "fs:allow-read",
+    "fs:allow-read-dir",
+    "fs:allow-stat",
+    "fs:allow-remove",
     "fs:allow-write",
     "fs:allow-seek",
+    {
+      "identifier": "fs:scope",
+      "allow": [{ "path": "$APPCACHE/dropy-receive" }, { "path": "$APPCACHE/dropy-receive/*" }]
+    },
     "websocket:default"
   ]
 }

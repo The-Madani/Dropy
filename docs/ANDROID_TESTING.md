@@ -2,10 +2,21 @@
 
 This checklist is for the development preview. An Android build passing compilation does
 not establish that file providers, permissions or transfers work on a physical phone.
-Android 12 (API 31/32) is the first physical-phone test target. The package minimum stays at
-Android 7 (API 24); this is an installation floor, not a claim that every version has been
-validated. A newer build/target SDK does not raise that minimum. Keep Android System WebView
-updated on the phone; its version is independent of the Android OS version.
+The compatibility target is Android 7 (API 24) through the latest Android release, with no
+maximum SDK restriction. Android 12 (API 31/32) is the first physical-phone test target.
+The installation floor is not a claim that every version has been validated. A newer
+build/target SDK does not raise that minimum. Update Android System WebView to the latest
+version available for the phone (Chromium 119 or newer); Android 7's final WebView branch
+is 119. Its version is independent of the Android OS version. Transpiling JavaScript for
+Chromium 95 does not make the stylesheet compatible with every older WebView.
+
+| Android versions      | Compatibility handling                                         | Device validation |
+| --------------------- | -------------------------------------------------------------- | ----------------- |
+| 7–9 (API 24–28)       | ARMv7/ARM64 builds, updated WebView, system document picker    | Pending           |
+| 10–11 (API 29–30)     | Private staging and document URIs; no broad storage permission | Pending           |
+| 12 (API 31/32)        | Same file and LAN paths; first owner-device test               | Pending           |
+| 13–16 (API 33–36)     | Document picker avoids media-library permissions               | Pending           |
+| 17 (API 37) and newer | Request local-network permission at runtime                    | Pending           |
 
 ## Prepare the devices
 
@@ -13,9 +24,12 @@ updated on the phone; its version is independent of the Android OS version.
   browser development app uses a different transport and cannot pair with the native app.
 - Connect both devices to the same trusted local network. Keep both apps open and the phone
   screen awake during the transfer. Guest Wi-Fi/client isolation can block direct connections.
-- Start with copies of test files and a new destination. Cancelling a native receive can
-  leave a partial file. The current desktop adapter opens the selected destination before
-  verification, so do not choose an existing file for replacement.
+- Start with copies of test files and a new destination. Native receives first use private
+  temporary app storage. The save picker opens after the size and SHA-256 checks pass.
+  Cancelling before export removes the temporary file. A provider failure or cancellation
+  during export can leave a partial destination; the app never deletes a user-selected
+  document. Export is a bounded copy, not an atomic replacement. Allow space for the temporary
+  file and the final copy; keep the app open while the save picker is shown.
 - Record the phone model, Android version, Android System WebView version, Linux distribution
   and the source revision. Do not include live invitation tokens or private file contents in
   a public report.
@@ -31,7 +45,8 @@ npm run android:init -- --ci
 npm run android:build -- --debug --target aarch64
 ```
 
-The target above is for ARM64 phones. Use the APK path printed by a successful build.
+The target above is for ARM64 phones. For a universal APK covering older 32-bit ARM phones,
+install both Rust Android targets and use `--target aarch64 armv7`. Use the APK path printed by a successful build.
 A debug APK is a development artifact and is not the signed public release. Transfer the
 APK to the phone and install it using Android's package installer. If Android asks to allow
 installation from that file manager/browser, allow that source for the installation.
@@ -52,8 +67,8 @@ installation from that file manager/browser, allow that source for the installat
 
 ## Check file handling and recovery
 
-1. Send a small text file from Linux to Android. Accept it on the phone and select a new
-   document in the system file picker. Open the saved file with another Android app.
+1. Send a small text file from Linux to Android. Accept it on the phone; after verification,
+   select a new document in the system file picker. Open it with another Android app.
 2. Send that saved file back to Linux with a new name. Compare its SHA-256 with the source:
 
    ```sh

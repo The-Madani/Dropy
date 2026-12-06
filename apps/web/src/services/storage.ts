@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from 'idb';
-import { MAX_MEMORY_FILE, safeName, type FileMeta } from '../../../../packages/protocol/src/index';
+import { MAX_MEMORY_FILE, type FileMeta } from '../../../../packages/protocol/src/index';
 import { isNative } from './runtime';
 
 export interface HistoryEntry {
@@ -52,44 +52,9 @@ export interface Sink {
 let reservedMemory = 0;
 export const isDesktop = isNative;
 export async function makeSink(file: FileMeta): Promise<Sink> {
-  if (isDesktop()) {
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    const { open, SeekMode } = await import('@tauri-apps/plugin-fs');
-    const path = await save({ defaultPath: safeName(file.name), title: 'Receive with Dropy' });
-    if (!path) {
-      throw new Error('Save cancelled.');
-    }
-    const handle = await open(path, { create: true, write: true, truncate: true });
-    let closed = false;
-    return {
-      location: 'disk',
-      async write(data, offset) {
-        await handle.seek(offset, SeekMode.Start);
-        const bytes = new Uint8Array(data);
-        let written = 0;
-        while (written < bytes.length) {
-          const count = await handle.write(bytes.subarray(written));
-          if (!count) {
-            throw new Error('Could not write to disk.');
-          }
-          written += count;
-        }
-      },
-      async finish() {
-        await handle.close();
-        closed = true;
-        return null;
-      },
-      async abort() {
-        if (!closed) {
-          await handle.close();
-          closed = true;
-        }
-      },
-      async dispose() {
-        /* The user owns the chosen destination, including a partial file. */
-      },
-    };
+  if (isNative()) {
+    const { makeNativeSink } = await import('./native-storage');
+    return makeNativeSink(file);
   }
   if (navigator.storage?.getDirectory) {
     let root: FileSystemDirectoryHandle | undefined;
@@ -174,6 +139,10 @@ export async function makeSink(file: FileMeta): Promise<Sink> {
 }
 
 export async function cleanOldTemporaryFiles() {
+  if (isNative()) {
+    const { cleanNativeTemporaryFiles } = await import('./native-storage');
+    return cleanNativeTemporaryFiles();
+  }
   if (!navigator.storage?.getDirectory) {
     return;
   }

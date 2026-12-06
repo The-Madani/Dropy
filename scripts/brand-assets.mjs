@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -33,4 +33,13 @@ if (result.error) {
 }
 if (result.status !== 0) {
   process.exitCode = result.status ?? 1;
+} else {
+  const androidResources = path.join(root, 'src-tauri/gen/android/app/src/main/res');
+  const androidExists = await access(androidResources).then(
+    () => true,
+    () => false,
+  );
+  if (androidExists) {
+    await cp(path.join(root, 'src-tauri/icons/android'), androidResources, { recursive: true });
+  }
 }

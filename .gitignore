@@ -9,6 +9,7 @@ src-tauri/gen/schemas/
 test-results/
 playwright-report/
 coverage/
+.cache/
 *.log
 .DS_Store
 *.pem

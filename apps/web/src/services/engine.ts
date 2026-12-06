@@ -857,6 +857,10 @@ export class DropyEngine {
       }
       try {
         const blob = await incoming.sink.finish();
+        if (this.incoming.get(t.id) !== incoming) {
+          await incoming.sink.dispose();
+          return;
+        }
         this.transfer(t.id, {
           status: 'completed',
           bytes: t.size,

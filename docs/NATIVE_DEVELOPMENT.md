@@ -99,10 +99,13 @@ npm run android:dev
 npm run android:build -- --target aarch64
 ```
 
-These are development entry points, not proof that Android is complete. Initialization needs
-a working Java/SDK environment and generates `src-tauri/gen/android`. The package minimum is
-Android 7 (API 24); a newer build/target SDK does not raise it. The first physical-phone test
-target is Android 12. No APK has been produced or validated yet. See the
+The initialized Android project is checked in under `src-tauri/gen/android`; run init only
+when creating or deliberately regenerating it, preserving the manifest and activity changes.
+The compatibility target is Android 7 (API 24) through the latest Android release. A newer
+build/target SDK does not raise the minimum. Keep the phone's WebView updated (Chromium 119+).
+For older 32-bit ARM phones, install `armv7-linux-androideabi` as well as
+`aarch64-linux-android`, then build with `--target aarch64 armv7`.
+The first physical-phone test target is Android 12. No APK has been validated yet. See the
 [Android and Linux testing checklist](ANDROID_TESTING.md).
 
 Before claiming Android support, validate:
@@ -111,8 +114,9 @@ Before claiming Android support, validate:
 - The native TLS transport compiling for Android and operating through its actual Tauri IPC.
   Linux native transfer no longer depends on WebRTC availability in the WebView.
 - File selection, `content://` input/output, streaming writes, saving and cancellation with
-  Android's document providers. The existing desktop save adapter is **not** a completed
-  Android storage implementation.
+  Android's document providers. The native sink now stages receives in private app cache,
+  checks integrity in the engine, then streams to a save-dialog destination without seeking
+  that document. This implementation still needs physical provider validation.
 - Local network permissions for the selected target SDK, lifecycle and network changes.
 - Android ↔ desktop **and** Android ↔ Android, with no computer acting as a hidden dependency.
 - APK signing and preserving the signing key for future updates.

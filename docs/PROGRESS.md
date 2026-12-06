@@ -67,18 +67,39 @@ bwrap --bind / / --dev-bind /dev /dev \
 - Added an [Android/Linux device-testing checklist](ANDROID_TESTING.md) covering pairing from
   both sides, document-provider saving, rejection/cancellation, checksums, reconnection and
   router-without-internet setup, plus the phone details to record.
-- Set the package minimum explicitly to Android 7 (API 24). Android 12 is the intended first
-  physical test; a newer target/build SDK is not a minimum-phone requirement.
-- The web bundle now targets Chromium 95/Safari 15 so Android 12's original WebView can parse
-  it. An updated Android System WebView is still expected.
-- Local build tools are staged under `/tmp/opencode/dropy-android` (JDK 21, cmdline-tools,
-  Rust `aarch64-linux-android` standard library). The SDK/NDK download and `tauri android init`
-  were started; no APK has been built or validated. Android run-time permissions and the
-  networking behavior on API 31/32 remain to be tested on the phone.
-- Unfinished Android work in the source tree: the storage adapter still uses the desktop save
-  dialog for mobile document output; separate staging and safe finalization have not been
-  implemented. The NDK host compiler/linker variables and Gradle dependencies for an offline
-  build are not yet prepared.
+- Compatibility targets Android 7 (API 24) through the latest release, with no maximum SDK.
+  Android 12 is the first physical test. The initialized project under `src-tauri/gen/android`
+  keeps compile/target SDK 37 and minimum SDK 24. API 37+ requests `ACCESS_LOCAL_NETWORK` at
+  runtime; earlier versions use `INTERNET`. These paths still need device validation.
+- ARM64 and ARMv7 are the phone build targets. The Android CI workflow builds their universal
+  debug APK and uploads it as a development artifact, without claiming runtime validation.
+- The web bundle targets Chromium 95/Safari 15 syntax. The stylesheet still needs an updated
+  WebView (Chromium 119+); Android 7's final WebView branch is 119. A JavaScript target alone
+  does not establish compatibility of the whole interface with the original Android WebView.
+- Native receives now stage in private `$APPCACHE/dropy-receive` files, preserving byte offsets
+  across in-session reconnects. Only after size/SHA-256 verification does the save picker open.
+  A bounded 64 KiB copy writes the chosen document sequentially, without requiring seek support
+  or broad Android storage permissions. Successful exports and cancellations clean up staging.
+  Export is not atomic: provider failure can leave a partial user-owned destination.
+- `npm run check` passed with 33 tests, including provider write failure, partial writes,
+  cancellation while choosing a destination, resumed offsets and empty files. The real Linux
+  probe passed again: 2 MiB/128 chunks, socket interruption at 1 MiB, matching SHA-256 and
+  verification codes, plus private staging readback and deletion (`privateStorageVerified`).
+  Android provider output remains unverified.
+- The Android resource tree now uses the approved Dropy launcher artwork; `icons:generate`
+  also synchronizes initialized Android resources. `npm run tauri` supports Gradle's callback.
+- Local tools live in ignored `.cache/android`, with `/tmp/opencode/dropy-android` preserved as
+  a symlink after the temporary filesystem filled. JDK 21, SDK 37, NDK 30 and matching official
+  Rust 1.100.1 host/ARM64/ARMv7 components are installed. The earlier Arch compiler cannot use
+  the official target libraries despite reporting the same version. Android builds use the
+  official `rust/bin`, a GCC/BFD host-linker wrapper, `.cache/android-target` and the cached
+  Cargo registry under `/tmp/opencode/dropy-cargo`.
+- No physical phone is connected through ADB yet. The owner's Android 12 installation,
+  two-way transfer, cancellation, local-network permission and offline launch remain pending.
+- The ARM64 native library compiled successfully with the official toolchain. APK assembly
+  then waited on a slow Gradle distribution download held by an earlier tool bootstrap and
+  timed out. The distribution is being fetched from a mirror with the official SHA-256 check;
+  no APK has been produced yet.
 
 ### Build-directory size
 

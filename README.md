@@ -154,8 +154,9 @@ the browser development harness uses WebRTC and cannot pair directly with the na
 Android initialization also requires a working JDK, SDK/NDK and Rust Android targets.
 
 Read the [native development guide](docs/NATIVE_DEVELOPMENT.md) for commands, the exact
-implementation boundary and the remaining Android gates. The preview keeps Android 7 (API 24)
-as its installation floor, with Android 12 as the first physical-phone test target.
+implementation boundary and the remaining Android gates. Compatibility targets Android 7
+(API 24) through the latest release with an updated WebView; Android 12 is the first
+physical-phone test target.
 [Android and Linux device testing →](docs/ANDROID_TESTING.md)
 
 ### Quality checks

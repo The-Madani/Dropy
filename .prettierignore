@@ -2,12 +2,15 @@ node_modules/
 dist/
 target/
 .taste-skill/
+.cache/
 test-results/
 playwright-report/
 coverage/
 package-lock.json
 src-tauri/gen/schemas/
 src-tauri/gen/android/**/build/
+src-tauri/gen/android/app/src/main/**/generated/
+src-tauri/gen/android/app/src/main/assets/tauri.conf.json
 
 # Standalone design reference, not application source.
 docs/color-options.html
