@@ -33,10 +33,19 @@ instructions. The native dev command no longer starts the Node coordinator.
 tests against both the original Node service and the Rust coordinator, including a 140 MiB
 file. This does not validate a native window, Android IPC or a physical network.
 
-**Remaining gate:** build and run actual Tauri desktop/Android clients. Decide whether the
-WebRTC transport works across the real WebViews before extending it. Validate Android
+**Native runtime gate:** the Linux executable builds and launches its bundled interface,
+fonts and embedded coordinator offline. Its WebKitGTK 2.54.4 runtime lacks WebRTC Data
+Channel APIs. A separate Rust TLS 1.3 implementation and binary-IPC adapter now bypass that
+dependency. Standalone tests cover real-file streaming, certificate rejection, close and
+verification-code continuity across reconnects. The native probe exercises a small file
+round-trip with a deliberate TLS socket interruption and continuation from a known offset;
+it does not replace two physical devices. See [the gate report](NATIVE_TRANSPORT.md)
+and [development progress](PROGRESS.md).
+
+**Remaining gate:** validate native two-device approval/cancellation/resume, then Android WebView,
 document-provider storage, permissions and phone ↔ phone operation. A working Android build
-environment is still required. No validated installer or APK yet.
+environment is still required. No validated installer or APK yet. Windows validation will
+use the owner's real Windows machine when a package is ready; do not install Wine/emulators.
 
 **Brand assets:** the approved logo has a clean SVG redraw, light/dark variants and generated
 desktop/Android icon assets. The shared interface bundles Manrope for Latin text and Estedad

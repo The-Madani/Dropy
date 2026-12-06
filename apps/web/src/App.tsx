@@ -103,6 +103,18 @@ function App() {
   );
   const unread = state.texts.filter((m) => m.direction === 'receive' && m.status === 'received');
   const isOnline = state.status === 'online';
+  const canTransfer = state.transport.available;
+  const transportProblem = state.transport.available
+    ? ''
+    : state.transport.reason === 'insecure-context'
+      ? t(
+          'File transfer needs a secure application context. Use the installed app or trusted HTTPS.',
+          'انتقال فایل به محیط امن نیاز دارد. از اپ نصب‌شده یا آدرس HTTPS مورد اعتماد استفاده کنید.',
+        )
+      : t(
+          'This system’s WebView does not support file transfer yet. A native transport is required.',
+          'موتور نمایش این سیستم فعلاً از انتقال فایل پشتیبانی نمی‌کند. لایهٔ انتقال بومی باید تکمیل شود.',
+        );
   const pageTitle = {
     transfers: t('Transfer files', 'انتقال فایل'),
     devices: t('Your devices', 'دستگاه‌های شما'),
@@ -239,7 +251,7 @@ function App() {
     }
   }
   function pick(selected: File[]) {
-    if (!selected.length) {
+    if (!selected.length || !canTransfer) {
       return;
     }
     setFiles((previous) => [...previous, ...selected].slice(0, 100));
@@ -327,7 +339,11 @@ function App() {
               <strong>{device.name}</strong>
               <span>{t('Available on this local server', 'در دسترس روی سرور محلی')}</span>
             </div>
-            <button className="button small secondary" onClick={() => engine.request(device.id)}>
+            <button
+              className="button small secondary"
+              disabled={!canTransfer}
+              onClick={() => engine.request(device.id)}
+            >
               {t('Connect', 'اتصال')}
               <Plus size={14} />
             </button>
@@ -359,7 +375,9 @@ function App() {
         <QrCode size={18} className="muted" />
       </div>
       <p className="panel-description">
-        {t('Scan with your other device to pair.', 'برای اتصال با دستگاه دیگر اسکن کنید.')}
+        {canTransfer
+          ? t('Scan with your other device to pair.', 'برای اتصال با دستگاه دیگر اسکن کنید.')
+          : t('Pairing is disabled on this system.', 'اتصال در این سیستم غیرفعال است.')}
       </p>
       <div className="qr-wrap">
         {qr && state.invite && state.invite.expires > clock ? (
@@ -373,9 +391,11 @@ function App() {
           <div className="qr-wait">
             <QrCode size={44} strokeWidth={1} />
             <span>
-              {isOnline
-                ? t('Creating invitation…', 'ساخت دعوت…')
-                : t('Waiting for server', 'منتظر سرور')}
+              {!canTransfer
+                ? t('Transfer unavailable', 'انتقال در دسترس نیست')
+                : isOnline
+                  ? t('Creating invitation…', 'ساخت دعوت…')
+                  : t('Waiting for server', 'منتظر سرور')}
             </span>
           </div>
         )}
@@ -393,17 +413,22 @@ function App() {
       </div>
       <div className="invitation-footer">
         <span>
-          {state.invite
+          {!canTransfer
             ? t(
-                `Refreshes in ${Math.max(0, Math.ceil((state.invite.expires - clock) / 1000))}s`,
-                `تازه‌سازی تا ${Math.max(0, Math.ceil((state.invite.expires - clock) / 1000))} ثانیه`,
+                'A compatible transfer engine is required.',
+                'ابتدا باید انتقال در این سیستم فعال شود.',
               )
-            : t('An invitation expires in 2 minutes', 'دعوت پس از ۲ دقیقه منقضی می‌شود')}
+            : state.invite
+              ? t(
+                  `Refreshes in ${Math.max(0, Math.ceil((state.invite.expires - clock) / 1000))}s`,
+                  `تازه‌سازی تا ${Math.max(0, Math.ceil((state.invite.expires - clock) / 1000))} ثانیه`,
+                )
+              : t('An invitation expires in 2 minutes', 'دعوت پس از ۲ دقیقه منقضی می‌شود')}
         </span>
         <button
           className="icon-button"
           onClick={engine.refreshInvite}
-          disabled={!isOnline}
+          disabled={!isOnline || !canTransfer}
           aria-label={t('Refresh invitation', 'تازه‌سازی دعوت')}
         >
           <RefreshCw size={14} />
@@ -411,7 +436,7 @@ function App() {
       </div>
       <button
         className="button secondary full"
-        disabled={!isOnline}
+        disabled={!isOnline || !canTransfer}
         onClick={() => {
           setModal('pair');
           setJoinCode('');
@@ -593,8 +618,8 @@ function App() {
             </p>
           </div>
           <button
-            className={`server-status ${isOnline ? 'ready' : ''}`}
-            onClick={() => !isOnline && engine.retry()}
+            className={`server-status ${isOnline && canTransfer ? 'ready' : ''}`}
+            onClick={() => (!canTransfer ? setModal('help') : !isOnline && engine.retry())}
             title={t('Local connection service', 'سرویس اتصال محلی')}
           >
             {isOnline ? (
@@ -605,14 +630,21 @@ function App() {
               <WifiOff size={15} />
             )}
             <span>
-              {isOnline
-                ? t('Ready to connect', 'آمادهٔ اتصال')
-                : state.status === 'connecting'
-                  ? t('Connecting…', 'در حال اتصال…')
-                  : t('Connection unavailable · Retry', 'اتصال در دسترس نیست · تلاش مجدد')}
+              {!canTransfer
+                ? t('Transfer unavailable', 'انتقال در دسترس نیست')
+                : isOnline
+                  ? t('Ready to connect', 'آمادهٔ اتصال')
+                  : state.status === 'connecting'
+                    ? t('Connecting…', 'در حال اتصال…')
+                    : t('Connection unavailable · Retry', 'اتصال در دسترس نیست · تلاش مجدد')}
             </span>
           </button>
         </header>
+        {!canTransfer && (
+          <div className="notice error" role="alert" id="transport-compatibility">
+            <span>{transportProblem}</span>
+          </div>
+        )}
         {(state.error || state.notice) && (
           <div
             className={`notice ${state.error ? 'error' : ''}`}
@@ -707,16 +739,29 @@ function App() {
                     )}
                   </p>
                   <div className="send-actions">
-                    <button className="button primary" onClick={() => input.current?.click()}>
+                    <button
+                      className="button primary"
+                      disabled={!canTransfer}
+                      aria-describedby={!canTransfer ? 'transport-compatibility' : undefined}
+                      onClick={() => input.current?.click()}
+                    >
                       <Plus size={18} />
                       {t('Send files', 'ارسال فایل')}
                     </button>
-                    <button className="button secondary" onClick={() => setModal('pair')}>
+                    <button
+                      className="button secondary"
+                      disabled={!canTransfer}
+                      onClick={() => setModal('pair')}
+                    >
                       <Download size={16} />
                       {t('Receive files', 'دریافت فایل')}
                     </button>
                   </div>
-                  <button className="text-button send-text" onClick={() => setModal('text')}>
+                  <button
+                    className="text-button send-text"
+                    disabled={!canTransfer}
+                    onClick={() => setModal('text')}
+                  >
                     <Link2 size={14} />
                     {t('Or send a text or link', 'یا ارسال متن و لینک')}
                   </button>
@@ -731,7 +776,11 @@ function App() {
                         </span>
                       )}
                     </h2>
-                    <button className="text-button" onClick={() => setModal('pair')}>
+                    <button
+                      className="text-button"
+                      disabled={!canTransfer}
+                      onClick={() => setModal('pair')}
+                    >
                       <Plus size={14} />
                       {t('Add device', 'افزودن دستگاه')}
                     </button>
@@ -1076,7 +1125,10 @@ function App() {
                 <ScanLine size={16} />
                 {t('Scan QR', 'اسکن QR')}
               </button>
-              <button className="button primary" disabled={!isOnline || !joinCode.trim()}>
+              <button
+                className="button primary"
+                disabled={!isOnline || !canTransfer || !joinCode.trim()}
+              >
                 {t('Connect', 'اتصال')}
                 <ArrowRight size={16} />
               </button>

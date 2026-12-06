@@ -2,3 +2,8 @@
 identifier = "allow-local-runtime"
 description = "Read the connection address of this app's embedded local service."
 commands.allow = ["local_runtime"]
+
+[[permission]]
+identifier = "allow-native-peer"
+description = "Open approved direct local TLS peers and stream bounded binary frames in the local window."
+commands.allow = ["native_peer_create", "native_peer_signal", "native_peer_poll", "native_peer_send", "native_peer_close"]

@@ -6,6 +6,7 @@
   "permissions": [
     "core:default",
     "allow-local-runtime",
+    "allow-native-peer",
     "dialog:allow-save",
     "fs:allow-open",
     "fs:allow-write",

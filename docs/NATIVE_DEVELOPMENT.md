@@ -3,6 +3,13 @@
 Dropy is moving from its browser development harness to self-contained desktop and Android
 applications. This is a staged migration, not an announcement of working installers.
 
+**Linux gate:** the executable builds with bundled assets and native coordinator IPC. The
+earlier isolated startup test confirmed offline launch. WebKitGTK 2.54.4 has no WebRTC Data
+Channel APIs; native apps now have a direct Rust/TLS transport and binary-IPC adapter instead.
+Standalone tests cover file streaming and peer certificates; physical-device validation is
+still required. The browser harness retains WebRTC and cannot pair with the native adapter.
+See [the native transport findings](NATIVE_TRANSPORT.md) for evidence and the next gate.
+
 ## What this checkpoint implements
 
 `packages/native-core` is a Rust library with no Tauri, Node.js or browser dependency. It
@@ -11,6 +18,13 @@ local addresses to the UI and stops with its owner. It validates protocol-v1 mes
 requires pairing approval and limits clients, pending requests, invitation attempts,
 message sizes and outgoing queues. There is no upload route or static website in this
 service. It does not scan the network or send file bytes.
+
+`packages/native-transport` separately owns direct TLS 1.3 peer sockets. Rustls verifies both
+certificates; exact leaf pins and matching comparison codes protect the established app
+identities. The app retains its identity while open and refuses a changed peer certificate
+during resume. Each queue/frame is bounded, and binary IPC is pulled one frame at a time
+after the transfer engine's asynchronous receive finishes. No file content is sent through
+the coordinator. See the [transport implementation and remaining gates](NATIVE_TRANSPORT.md).
 
 The Tauri host starts this service automatically. The local window reads its address through
 the `local_runtime` command. A separate TypeScript adapter uses Tauri's native WebSocket
@@ -37,6 +51,7 @@ or an Android SDK.
 
 ```sh
 npm run test:native
+npm run test:transport
 npm run lint:native
 cargo run --manifest-path packages/native-core/Cargo.toml --locked --example signaling
 ```
@@ -65,9 +80,13 @@ npm run desktop:dev
 ```
 
 **Packaging is not ready yet.** The owner-approved logo has a clean SVG redraw and generated
-platform icons under `src-tauri/icons`. Recreate them with `npm run icons:generate`. No
-successful full desktop app build is claimed at this checkpoint; CI checks the Linux host
-with the actual logo assets, not a placeholder icon.
+platform icons under `src-tauri/icons`. Recreate them with `npm run icons:generate`. A Linux
+debug executable has been built and its bundled interface launched without external
+networking. This does not validate an installer or physical-device file transfer. CI checks
+the host and runs `npm run desktop:probe` under Xvfb; the probe reports startup, a 2 MiB native
+TLS/binary-IPC file round-trip with a deliberate socket interruption, continuation from a
+known offset and WebRTC API availability separately. Windows testing will use the project owner's real Windows machine,
+without Wine or an emulator, when a native package is ready.
 
 ## Android prerequisites and next gate
 
@@ -87,8 +106,8 @@ successfully in this environment. No APK has been produced or validated.
 Before claiming Android support, validate:
 
 - A packaged launch with no internet, and the embedded service on the phone itself.
-- WebRTC Data Channel support in the actual Android and Linux WebViews. If incompatible,
-  decide on the native transport before extending the app further.
+- The native TLS transport compiling for Android and operating through its actual Tauri IPC.
+  Linux native transfer no longer depends on WebRTC availability in the WebView.
 - File selection, `content://` input/output, streaming writes, saving and cancellation with
   Android's document providers. The existing desktop save adapter is **not** a completed
   Android storage implementation.
@@ -101,8 +120,8 @@ Before claiming Android support, validate:
 - The coordinator accepts local/private and link-local clients only, rejects forwarded
   requests and foreign browser origins, and has bounded queues. Private IPs and origin
   headers do not authenticate a peer.
-- Local signaling currently uses plain WebSocket. WebRTC file transport is encrypted with
-  DTLS, but peer authentication still requires comparing the verification codes. Use only a
+- Local signaling currently uses plain WebSocket. Native file transport uses TLS 1.3 and
+  browser transport uses WebRTC/DTLS; authentication still requires comparing the codes. Use only a
   trusted network for this preview. Authenticated/encrypted native setup is a separate gate.
 - IPv4 interface addresses are captured at startup. Automatic refresh after a network change
   and reachable-address selection are not complete; restart the app after switching networks.

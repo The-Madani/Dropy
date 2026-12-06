@@ -12,13 +12,34 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+native-probe = ["custom-protocol", "dep:serde_json", "dep:webkit2gtk", "dep:javascriptcore-rs"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 dropy-core = { path = "../packages/native-core" }
+dropy-transport = { path = "../packages/native-transport" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-websocket = "2.5.1"
+serde_json = { version = "1", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
+javascriptcore-rs = { version = "2", optional = true }
+
+[dependencies.tokio]
+version = "1"
+features = ["time"]
+
+[dependencies.uuid]
+version = "1"
+features = ["v4"]
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
+panic = "abort"

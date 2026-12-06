@@ -22,6 +22,13 @@ import {
 import { localOrigin, parsePairingTarget } from './connection';
 import { isNative, localRuntime, type NativeRuntime } from './runtime';
 import { connectSignal, type SignalConnection } from './signaling';
+import {
+  createPeerTransport,
+  transportError,
+  transportSupport,
+  type PeerTransport,
+  type TransportSupport,
+} from './transport';
 
 export type TransferStatus =
   | 'offered'
@@ -85,6 +92,7 @@ export interface EngineState {
   discovery: boolean;
   settings: Settings;
   networkUrls: string[];
+  transport: TransportSupport;
 }
 type Hash = ReturnType<typeof sha256.create>;
 type Outgoing = {
@@ -105,13 +113,8 @@ type Incoming = {
   sampleTime: number;
 };
 type Connection = {
-  pc: RTCPeerConnection;
-  channel?: RTCDataChannel;
-  initiator: boolean;
+  transport: PeerTransport;
   queue: Promise<void>;
-  candidates: RTCIceCandidateInit[];
-  retry?: ReturnType<typeof setTimeout>;
-  attempts: number;
 };
 
 function initialSettings(): Settings {
@@ -161,6 +164,7 @@ export class DropyEngine {
     discovery: false,
     settings: initialSettings(),
     networkUrls: [],
+    transport: transportSupport(),
   };
   private listeners = new Set<() => void>();
   private ws?: SignalConnection;
@@ -213,6 +217,7 @@ export class DropyEngine {
     this.inviteTimer = setInterval(() => {
       if (
         this.state.status === 'online' &&
+        this.state.transport.available &&
         (!this.state.invite || this.state.invite.expires < Date.now() + 10000)
       ) {
         this.signal({ type: 'invite' });
@@ -381,8 +386,22 @@ export class DropyEngine {
       });
     }
   }
-  refreshInvite = () => this.signal({ type: 'invite' });
+  refreshInvite = () => {
+    if (this.state.transport.available) {
+      this.signal({ type: 'invite' });
+    }
+  };
+  private requireTransport() {
+    if (this.state.transport.available) {
+      return true;
+    }
+    this.reportError(transportError(this.state.transport));
+    return false;
+  }
   join = (credential: string) => {
+    if (!this.requireTransport()) {
+      return;
+    }
     try {
       const target = parsePairingTarget(credential);
       if (isNative() && target.origin && target.origin !== this.endpoint()) {
@@ -400,8 +419,15 @@ export class DropyEngine {
       this.reportError(error);
     }
   };
-  request = (id: string) => this.signal({ type: 'request', target: id });
+  request = (id: string) => {
+    if (this.requireTransport()) {
+      this.signal({ type: 'request', target: id });
+    }
+  };
   answer = (requestId: string, accept: boolean) => {
+    if (accept && !this.requireTransport()) {
+      accept = false;
+    }
     this.signal({ type: 'answer', requestId, accept });
     this.patch({ requests: this.state.requests.filter((r) => r.requestId !== requestId) });
   };
@@ -411,7 +437,9 @@ export class DropyEngine {
         sessionStorage.setItem('dropy.resume', msg.resume);
         this.retryCount = 0;
         this.patch({ self: msg.device, status: 'online', discovery: msg.discovery });
-        this.refreshInvite();
+        if (this.state.transport.available) {
+          this.refreshInvite();
+        }
         if (this.joinToken) {
           this.join(this.joinToken);
           this.joinToken = undefined;
@@ -424,6 +452,10 @@ export class DropyEngine {
         this.patch({ invite: msg });
         break;
       case 'request':
+        if (!this.state.transport.available) {
+          this.signal({ type: 'answer', requestId: msg.requestId, accept: false });
+          break;
+        }
         this.patch({
           requests: [...this.state.requests.filter((r) => r.requestId !== msg.requestId), msg],
         });
@@ -437,9 +469,15 @@ export class DropyEngine {
         this.createPeer(msg.device, msg.initiator);
         this.patch({ notice: undefined });
         break;
-      case 'signal':
-        this.handleRTCSignal(msg.from, msg.data).catch(this.reportError);
+      case 'signal': {
+        const connection = this.connections.get(msg.from);
+        connection?.transport.handleSignal(msg.data).catch((error: unknown) => {
+          if (this.connections.get(msg.from) === connection) {
+            this.reportError(error);
+          }
+        });
         break;
+      }
       case 'disconnected':
         this.disconnect(msg.id, false);
         break;
@@ -454,16 +492,73 @@ export class DropyEngine {
     });
   }
   private createPeer(device: Device, initiator: boolean) {
-    this.connections.get(device.id)?.pc.close();
-    // LAN-first: no TURN relay and no public STUN dependency.
-    const pc = new RTCPeerConnection({ iceServers: [] });
-    const connection: Connection = {
-      pc,
-      initiator,
-      queue: Promise.resolve(),
-      candidates: [],
-      attempts: 0,
-    };
+    if (!this.requireTransport()) {
+      this.signal({ type: 'disconnect', target: device.id });
+      return;
+    }
+    this.connections.get(device.id)?.transport.close();
+    const current = () => this.connections.get(device.id) === connection;
+    let transport: PeerTransport;
+    try {
+      transport = createPeerTransport(initiator, {
+        signal: (data) => {
+          if (current()) {
+            this.signal({ type: 'signal', target: device.id, data });
+          }
+        },
+        state: (state) => {
+          if (current()) {
+            this.setPeer(device.id, { state });
+            if (state !== 'connected') {
+              this.pausePeer(device.id);
+            }
+          }
+        },
+        open: (verification) => {
+          if (current()) {
+            this.setPeer(device.id, { state: 'connected', verification });
+            this.send(device.id, { type: 'resume' });
+            this.resumeOutgoing(device.id);
+          }
+        },
+        message: (data) => {
+          if (!current()) {
+            return;
+          }
+          // Keep asynchronous disk writes ordered, independently of the transport.
+          connection.queue = connection.queue
+            .then(() => {
+              if (current()) {
+                return typeof data === 'string'
+                  ? this.receiveControl(device.id, data)
+                  : this.receiveChunk(device.id, data);
+              }
+            })
+            .catch(this.reportError);
+          return connection.queue;
+        },
+        drain: () => {
+          if (current()) {
+            for (const transfer of this.state.transfers) {
+              if (transfer.peerId === device.id) {
+                this.outgoing.get(transfer.id)?.wake?.();
+              }
+            }
+          }
+        },
+        error: (error) => {
+          if (current()) {
+            this.reportError(error);
+          }
+        },
+      });
+    } catch (error) {
+      this.connections.delete(device.id);
+      this.signal({ type: 'disconnect', target: device.id });
+      this.reportError(error);
+      return;
+    }
+    const connection: Connection = { transport, queue: Promise.resolve() };
     this.connections.set(device.id, connection);
     this.patch({
       peers: [
@@ -471,174 +566,33 @@ export class DropyEngine {
         { device, state: 'connecting' },
       ],
     });
-    pc.onicecandidate = (e) => {
-      if (e.candidate) {
-        this.signal({
-          type: 'signal',
-          target: device.id,
-          data: { candidate: e.candidate.toJSON() },
-        });
-      }
-    };
-    pc.ondatachannel = (e) => this.attachChannel(device.id, e.channel);
-    pc.onconnectionstatechange = () => {
-      if (this.connections.get(device.id) !== connection) {
-        return;
-      }
-      if (pc.connectionState === 'connected') {
-        clearTimeout(connection.retry);
-        connection.retry = undefined;
-        connection.attempts = 0;
-        this.setPeer(device.id, { state: 'connected' });
-        this.send(device.id, { type: 'resume' });
-        this.resumeOutgoing(device.id);
-      }
-      if (['disconnected', 'failed'].includes(pc.connectionState)) {
-        this.setPeer(device.id, { state: 'reconnecting' });
-        this.pausePeer(device.id);
-        clearTimeout(connection.retry);
-        connection.retry = undefined;
-        if (initiator) {
-          this.scheduleRestart(device.id);
-        }
-      }
-    };
-    if (initiator) {
-      this.attachChannel(device.id, pc.createDataChannel('dropy-v1', { ordered: true }));
-      pc.createOffer()
-        .then((offer) => pc.setLocalDescription(offer))
-        .then(() =>
-          this.signal({
-            type: 'signal',
-            target: device.id,
-            data: { description: pc.localDescription },
-          }),
-        )
-        .catch(this.reportError);
-    }
-    connection.retry = setTimeout(() => {
-      if (pc.connectionState !== 'connected') {
+    transport.start().catch((error: unknown) => {
+      if (current()) {
         this.setPeer(device.id, { state: 'failed' });
-        this.patch({
-          error:
-            'Could not connect directly. Check that both devices are on the same network and client isolation is disabled.',
-        });
+        this.reportError(error);
       }
-    }, 20000);
-  }
-  private scheduleRestart(id: string) {
-    const c = this.connections.get(id);
-    if (!c || c.retry || !c.initiator) {
-      return;
-    }
-    c.retry = setTimeout(async () => {
-      c.retry = undefined;
-      if (++c.attempts > 4) {
-        this.setPeer(id, { state: 'failed' });
-        return;
-      }
-      try {
-        await c.pc.setLocalDescription(await c.pc.createOffer({ iceRestart: true }));
-        this.signal({ type: 'signal', target: id, data: { description: c.pc.localDescription } });
-      } catch {
-        /* Retry is bounded. */
-      }
-      if (c.pc.connectionState !== 'connected') {
-        this.scheduleRestart(id);
-      }
-    }, 3000);
+    });
   }
   reconnectPeer = (id: string) => {
     const c = this.connections.get(id);
     if (!c) {
       return;
     }
-    clearTimeout(c.retry);
-    c.retry = undefined;
-    c.attempts = 0;
-    if (c.channel?.readyState === 'open' && c.pc.connectionState === 'connected') {
+    if (c.transport.isOpen) {
       this.send(id, { type: 'resume' });
       this.resumeOutgoing(id);
-    } else if (c.initiator) {
-      this.scheduleRestart(id);
     } else {
-      this.send(id, { type: 'resume' });
+      c.transport.reconnect();
     }
   };
-  private async handleRTCSignal(id: string, value: unknown) {
-    const c = this.connections.get(id);
-    if (!c || !value || typeof value !== 'object') {
-      return;
-    }
-    const signal = value as {
-      description?: RTCSessionDescriptionInit;
-      candidate?: RTCIceCandidateInit;
-    };
-    if (
-      signal.description &&
-      ['offer', 'answer'].includes(signal.description.type) &&
-      typeof signal.description.sdp === 'string'
-    ) {
-      await c.pc.setRemoteDescription(signal.description);
-      for (const candidate of c.candidates.splice(0)) {
-        await c.pc.addIceCandidate(candidate);
-      }
-      if (signal.description.type === 'offer') {
-        await c.pc.setLocalDescription(await c.pc.createAnswer());
-        this.signal({ type: 'signal', target: id, data: { description: c.pc.localDescription } });
-      }
-    } else if (signal.candidate) {
-      if (c.pc.remoteDescription) {
-        await c.pc.addIceCandidate(signal.candidate);
-      } else if (c.candidates.length < 128) {
-        c.candidates.push(signal.candidate);
-      }
-    }
-  }
-  private attachChannel(id: string, channel: RTCDataChannel) {
-    const c = this.connections.get(id)!;
-    if (c.channel && c.channel !== channel) {
-      channel.close();
-      return;
-    }
-    c.channel = channel;
-    channel.binaryType = 'arraybuffer';
-    channel.bufferedAmountLowThreshold = 65536;
-    channel.onopen = () => {
-      this.setPeer(id, { state: 'connected' });
-      const prints = [c.pc.localDescription?.sdp, c.pc.remoteDescription?.sdp]
-        .map((sdp) => sdp?.match(/a=fingerprint:sha-256 (.+)/)?.[1] ?? '')
-        .sort()
-        .join('|');
-      const digest = sha256(new TextEncoder().encode(prints));
-      const code = (new DataView(digest.buffer).getUint32(0) % 1000000).toString().padStart(6, '0');
-      this.setPeer(id, { verification: `${code.slice(0, 3)} ${code.slice(3)}` });
-      this.send(id, { type: 'resume' });
-      this.resumeOutgoing(id);
-    };
-    channel.onmessage = (e) => {
-      // Serializing writes prevents an asynchronous disk write from reordering chunks.
-      c.queue = c.queue
-        .then(() =>
-          typeof e.data === 'string'
-            ? this.receiveControl(id, e.data)
-            : this.receiveChunk(id, e.data),
-        )
-        .catch((error) => {
-          this.reportError(error);
-        });
-    };
-    channel.onclose = () => {
-      this.pausePeer(id);
-      this.setPeer(id, { state: 'failed' });
-    };
-    channel.onerror = () =>
-      this.patch({ error: 'The direct connection was interrupted. Transfers have been paused.' });
-  }
   private send(id: string, msg: DataMessage) {
-    const ch = this.connections.get(id)?.channel;
-    if (ch?.readyState === 'open') {
-      ch.send(JSON.stringify(msg));
+    const connection = this.connections.get(id);
+    if (connection?.transport.isOpen) {
+      connection.transport.send(JSON.stringify(msg)).catch((error: unknown) => {
+        if (this.connections.get(id) === connection) {
+          this.reportError(error);
+        }
+      });
       return true;
     }
     return false;
@@ -659,7 +613,7 @@ export class DropyEngine {
     }
   }
   sendFiles = (peerId: string, files: File[]) => {
-    if (this.connections.get(peerId)?.channel?.readyState !== 'open') {
+    if (!this.connections.get(peerId)?.transport.isOpen) {
       this.reportError('Connect to a device before sending.');
       return;
     }
@@ -959,8 +913,8 @@ export class DropyEngine {
     }
     out.running = true;
     const generation = out.generation;
-    const channel = this.connections.get(t.peerId)?.channel;
-    const negotiatedMax = this.connections.get(t.peerId)?.pc.sctp?.maxMessageSize;
+    const transport = this.connections.get(t.peerId)?.transport;
+    const negotiatedMax = transport?.maxMessageSize;
     const chunkSize = Math.min(
       CHUNK_SIZE,
       negotiatedMax && Number.isFinite(negotiatedMax) ? negotiatedMax - 24 : CHUNK_SIZE,
@@ -972,7 +926,7 @@ export class DropyEngine {
     const valid = () =>
       this.outgoing.get(id) === out &&
       out.generation === generation &&
-      channel?.readyState === 'open' &&
+      transport?.isOpen &&
       this.state.transfers.find((t) => t.id === id)?.status === 'sending';
     const wait = () =>
       new Promise<void>((resolve, reject) => {
@@ -996,7 +950,7 @@ export class DropyEngine {
       }
       position = out.offset;
       while (position < out.file.size && valid()) {
-        if (position - out.offset >= 256 * 1024 || channel!.bufferedAmount > 256 * 1024) {
+        if (position - out.offset >= 256 * 1024 || transport!.bufferedAmount > 256 * 1024) {
           await wait();
           continue;
         }
@@ -1005,7 +959,7 @@ export class DropyEngine {
           return;
         }
         hash.update(new Uint8Array(data));
-        channel!.send(encodeChunk(id, position, data));
+        await transport!.send(encodeChunk(id, position, data));
         position += data.byteLength;
       }
       while (out.offset < out.file.size && valid()) {
@@ -1061,8 +1015,7 @@ export class DropyEngine {
     }
     const c = this.connections.get(id);
     this.connections.delete(id);
-    clearTimeout(c?.retry);
-    c?.pc.close();
+    c?.transport.close();
     this.patch({ peers: this.state.peers.filter((p) => p.device.id !== id) });
   };
   sendText = (peerId: string, text: string) => {

@@ -10,10 +10,9 @@ async function pair(browser: Browser) {
   const a = await first.newPage(),
     b = await second.newPage();
   await Promise.all([a.goto('/'), b.goto('/')]);
-  const code = (await a.getByRole('button', { name: 'Copy pairing code' }).innerText()).replace(
-    /\s/g,
-    '',
-  );
+  const invitation = a.getByRole('button', { name: 'Copy pairing code' });
+  await expect(invitation).toHaveText(/^\d{4}\s?\d{4}$/);
+  const code = (await invitation.innerText()).replace(/\s/g, '');
   expect(code).toMatch(/^\d{8}$/);
   await b.getByRole('button', { name: 'Enter a pairing code', exact: true }).click();
   await b.getByLabel('Pairing code or invitation link').fill(code);
@@ -53,6 +52,33 @@ test('starts in English with honest empty states and a responsive dark mode', as
   await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test('explains an unavailable WebView transport without offering a broken invitation', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'RTCPeerConnection', { value: undefined, configurable: true });
+    Object.defineProperty(window, 'RTCDataChannel', { value: undefined, configurable: true });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('A native transport is required.');
+  await expect(
+    page.getByRole('button', { name: 'Transfer unavailable', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.connection-dot.online')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Copy pairing code' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Send files', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Receive files', exact: true })).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Enter a pairing code', exact: true }),
+  ).toBeDisabled();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('fa');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('alert')).toContainText('لایهٔ انتقال بومی باید تکمیل شود.');
+  expect(errors).toEqual([]);
 });
 test('transfers multiple real files, including an empty file, byte for byte', async ({
   browser,

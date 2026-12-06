@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-Installable desktop and Android clients are the first-release target, with a shared English-first React interface and optional Persian/RTL. No account service, public host, file upload backend or content relay is required. PWA is excluded. Tauri now starts an embedded Rust coordinator from `packages/native-core`; the Node service remains the browser development/test harness. Complete native builds and Android storage are still pending validation. See [the roadmap](ROADMAP.md) and [native development](NATIVE_DEVELOPMENT.md).
+Installable desktop and Android clients are the first-release target, with a shared English-first React interface and optional Persian/RTL. No account service, public host, file upload backend or content relay is required. PWA is excluded. Tauri starts an embedded Rust coordinator from `packages/native-core`; the Node service remains the browser development/test harness. `services/transport.ts` separates direct channels from file approval, storage and resume. Native applications use `services/native-transport.ts`, binary IPC and `packages/native-transport` for direct TLS 1.3 streams, bypassing WebKitGTK's missing WebRTC APIs. `services/webrtc.ts` remains the browser implementation; browser/native interoperability is not implemented. Android storage, physical-device native transfers and installers remain unverified. See [the roadmap](ROADMAP.md), [native development](NATIVE_DEVELOPMENT.md), [the transport gate](NATIVE_TRANSPORT.md) and [progress log](PROGRESS.md).
 
 ## Modules and staged delivery
 
@@ -25,8 +25,8 @@ The protocol-v1 lifecycle below is supported by the original Node coordinator an
 2. The server assigns a random device id and a secret resumable socket-session token (kept in sessionStorage).
 3. A 256-bit invitation token and an 8-digit human code share one short-lived, single-use invitation. The token travels in a URL fragment, not a URL query sent in HTTP logs.
 4. A join or discovery request requires approval by its target. Only then does the server authorize signaling between the pair.
-5. The initiating device creates an ordered WebRTC channel. No public STUN/TURN is configured. ICE candidates and descriptions pass through the service.
-6. Each side derives a human comparison code from the sorted SHA-256 DTLS fingerprints. Users compare it over their two screens; it is not a substitute for a trusted HTTPS origin.
+5. Native devices exchange `dropy-tls-v1` metadata (local addresses and public certificates) through the approved signaling connection, then establish a direct, mutually verified TLS 1.3 stream with exact certificate pins. The browser harness instead exchanges WebRTC descriptions/ICE candidates and creates an ordered Data Channel without public STUN/TURN.
+6. Each side derives a human comparison code from both certificate fingerprints. Users compare it on their two screens. Native signaling is still plain WebSocket; learning a pin from that channel alone does not establish identity. Native app identities persist for the open app lifetime, and reconnecting never silently accepts a changed certificate.
 
 Discovery is explicit service presence, not arbitrary network enumeration. It is allowed only for visible clients connecting directly from private/loopback addresses to a LAN-configured service, and excluded for forwarded requests. Turn it off behind public proxies. Do not infer local membership from public IP/NAT.
 
@@ -40,6 +40,8 @@ Frames have a 24-byte header: a 16-byte UUID and an 8-byte big-endian byte offse
 
 Each received chunk is acknowledged after its storage write completes. The sender keeps a maximum 256 KiB in-flight window per transfer and bounds channel buffering. UI progress is sampled from acknowledgments, not `send()` calls. Incremental SHA-256 avoids reading a whole file for hashing. Following resume the sender recomputes the prefix hash from bounded file slices; the receiver retains its incremental hash and checkpoint.
 
+Native TLS uses length-prefixed text/binary frames with a 64 KiB payload limit, eight-message Rust queues and bounded connection/handshake attempts. The frontend has a 128-frame / 2 MiB send cap and polls for another received frame only after the engine has processed the previous one. Binary IPC carries individual protocol frames; whole-file base64 and unbounded callbacks are avoided. At most eight native peers are registered in the local window.
+
 Completion is sent only after the byte count and digest agree and the sink finalizes. In the web app this means received into local temporary storage; a separate user action saves the file. Native storage closes the chosen file first. A checksum protects integrity and is not an independent authentication mechanism.
 
 ## Data and permissions
@@ -52,6 +54,6 @@ Completion is sent only after the byte count and digest agree and the sink final
 
 ## Failure boundaries
 
-Signaling reconnect alone does not stop an established direct transfer. A direct-channel interruption pauses transfers; the initiating peer attempts bounded ICE restarts. A permanently closed Data Channel may require disconnecting and pairing again. Restart-persistent file recovery, background mobile execution, native installers, network-isolation bypass and internet relay are not claimed in this version.
+Signaling reconnect alone does not stop an established direct transfer. A direct-channel interruption pauses transfers; the initiating peer attempts bounded native TLS reconnections or browser ICE restarts. Native reconnections retain certificate pins and the same verification code for the two open app identities; a changed identity requires pairing again. A permanently closed browser Data Channel may require disconnecting and pairing again. Restart-persistent file recovery, background mobile execution, native installers, network-isolation bypass and internet relay are not claimed in this version. Full native two-device resume/cancellation still needs physical validation.
 
 Automatic direct discovery can use platform APIs without changing the transfer protocol. The first-release mobile target is a standalone Android APK, with file-provider integration and physical compatibility still to be implemented and validated. iOS is deferred. The responsive browser interface is a development harness, not the intended installed mobile product.

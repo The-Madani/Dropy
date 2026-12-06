@@ -46,14 +46,18 @@ The interface ships inside the app. **PWA is not part of the product.**
 ## Where the project stands
 
 > **v0.1.0 · Development preview.** The transfer engine and browser harness work. An embedded
-> Rust coordinator is now wired into the Tauri host. Complete native builds, Android storage,
-> automatic discovery and physical-device compatibility are still being validated.
+> Rust coordinator is wired into the Tauri host, and the Linux executable launches offline.
+> A direct Rust/TLS transport now bypasses its WebKitGTK runtime's missing WebRTC APIs.
+> Installers, Android storage, automatic discovery and physical-device compatibility are still
+> being validated. [Native gate findings](docs/NATIVE_TRANSPORT.md) · [Progress log](docs/PROGRESS.md)
 
 **Implemented and exercised in automated tests**
 
 - Direct WebRTC Data Channel transfers with bounded chunks, backpressure and SHA-256 checks.
+- Direct native TLS 1.3 transport, mutual certificate validation, pinned peer certificates,
+  bounded queues and binary IPC. Rust tests cover real-file streaming and certificate rejection.
 - Single-use QR invitations and eight-digit codes, explicit approval and matching six-digit
-  DTLS fingerprint verification codes.
+  certificate-fingerprint verification codes.
 - Multiple files, empty files, rejection, cancellation and checkpoint resume in the same
   open session.
 - Text/link approval, local metadata history, English/Persian, RTL and light/dark themes.
@@ -65,6 +69,7 @@ The interface ships inside the app. **PWA is not part of the product.**
 **Still being built**
 
 - Installable desktop packages and the Android APK; no validated downloads are available yet.
+- Full native two-device approval, cancellation and resume validation across supported platforms.
 - Android's native document-provider storage and real-device transfer tests.
 - Automatic local device discovery. Current presence lists show devices on the same coordinator.
 - Authenticated, encrypted native connection setup; current local signaling is plain WebSocket.
@@ -74,13 +79,13 @@ guest web interface is only a possible later feature. [See the delivery plan →
 
 ## One project, several devices
 
-| Platform      | Intended output                          | Current status                                |
-| ------------- | ---------------------------------------- | --------------------------------------------- |
-| Linux         | AppImage, `.deb`, `.rpm` — initially x64 | Tauri source; native validation pending       |
-| Windows       | `.exe` and `.msi` — initially x64        | Tauri source; native validation pending       |
-| macOS         | `.dmg` for Apple Silicon and Intel       | Tauri source; native validation pending       |
-| Android       | Standalone `.apk` — initially ARM64      | Native bring-up in progress; no APK validated |
-| iPhone / iPad | Native iOS app                           | Later; outside the first release              |
+| Platform      | Intended output                          | Current status                                       |
+| ------------- | ---------------------------------------- | ---------------------------------------------------- |
+| Linux         | AppImage, `.deb`, `.rpm` — initially x64 | Native TLS implemented; physical-device gate pending |
+| Windows       | `.exe` and `.msi` — initially x64        | Tauri source; native validation pending              |
+| macOS         | `.dmg` for Apple Silicon and Intel       | Tauri source; native validation pending              |
+| Android       | Standalone `.apk` — initially ARM64      | Native bring-up in progress; no APK validated        |
+| iPhone / iPad | Native iOS app                           | Later; outside the first release                     |
 
 The first release targets **desktop ↔ desktop**, **Android ↔ desktop** and
 **Android ↔ Android**. Phone-to-phone use must not require a computer. These are support
@@ -141,7 +146,11 @@ npm run desktop:dev
 ```
 
 Tauri starts the Rust coordinator inside the app; the dev command starts only Vite, not the
-Node service. The approved logo now has vector and platform icon assets; full native runtime validation is still pending.
+Node service. `npm run desktop:probe` builds and checks bundled startup on Linux, reporting
+WebRTC availability separately and exercising a 2 MiB native TLS/binary-IPC file round-trip
+with a socket interruption and continuation from the received offset.
+Physical-device transfers and installer validation remain pending. Native apps use TLS;
+the browser development harness uses WebRTC and cannot pair directly with the native adapter.
 Android initialization also requires a working JDK, SDK/NDK and Rust Android targets.
 
 Read the [native development guide](docs/NATIVE_DEVELOPMENT.md) for commands, the exact
@@ -173,15 +182,15 @@ an existing compatible Chrome binary. [Code style and quality →](docs/CODE_STY
 
 ## Small pieces, clear responsibilities
 
-| Area                    | Technology / responsibility                                     |
-| ----------------------- | --------------------------------------------------------------- |
-| Shared interface        | React 19, TypeScript, Vite, CSS/Tailwind, locally bundled fonts |
-| Native application host | Tauri 2 and Rust                                                |
-| Embedded coordinator    | Rust, Tokio, Axum; `packages/native-core`                       |
-| Direct transfer         | WebRTC Data Channels; protocol-v1 framing and validation        |
-| Platform boundaries     | Separate runtime, signaling and storage adapters                |
-| Original test harness   | Local Node.js/WebSocket service; `apps/signaling`               |
-| Verification            | ESLint, Prettier, Vitest, Playwright, rustfmt and Clippy        |
+| Area                    | Technology / responsibility                                      |
+| ----------------------- | ---------------------------------------------------------------- |
+| Shared interface        | React 19, TypeScript, Vite, CSS/Tailwind, locally bundled fonts  |
+| Native application host | Tauri 2 and Rust                                                 |
+| Embedded coordinator    | Rust, Tokio, Axum; `packages/native-core`                        |
+| Direct transfer         | Native Rust/TLS; browser WebRTC; shared protocol-v1 file framing |
+| Platform boundaries     | Separate runtime, signaling and storage adapters                 |
+| Original test harness   | Local Node.js/WebSocket service; `apps/signaling`                |
+| Verification            | ESLint, Prettier, Vitest, Playwright, rustfmt and Clippy         |
 
 ```text
 apps/web/src/             Shared UI and transfer engine
@@ -189,6 +198,7 @@ apps/web/src/             Shared UI and transfer engine
 apps/signaling/          Original Node development coordinator
 packages/protocol/       Shared validated messages and chunk framing
 packages/native-core/    Embedded Rust coordinator and its standalone tests
+packages/native-transport/ Direct TLS peers, bounded frames and standalone tests
 src-tauri/               Native host and scoped local-window permissions
 tests/                   Protocol, server and real-transfer browser tests
 docs/                    Roadmap, architecture, native guide and real screenshots
@@ -196,7 +206,7 @@ docs/                    Roadmap, architecture, native guide and real screenshot
 
 ## Privacy and practical limits
 
-- WebRTC encrypts file transport with DTLS. Names alone do not establish identity; compare
+- Native file transport uses TLS 1.3; browser transfers use WebRTC/DTLS. Compare
   verification codes. Native local signaling is not encrypted yet. Use a trusted network.
 - The coordinator sees device names, invitations and connection candidates, not file bytes
   or text contents. Its state is in memory and it does not log payloads.
