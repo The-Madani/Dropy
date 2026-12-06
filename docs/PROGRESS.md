@@ -89,7 +89,7 @@ bwrap --bind / / --dev-bind /dev /dev \
 - The Android resource tree now uses the approved Dropy launcher artwork; `icons:generate`
   also synchronizes initialized Android resources. `npm run tauri` supports Gradle's callback.
 - Local tools live in ignored `.cache/android`, with `/tmp/opencode/dropy-android` preserved as
-  a symlink after the temporary filesystem filled. JDK 21, SDK 37, NDK 30 and matching official
+  a symlink after the temporary filesystem filled. JDK 21, SDKs 36/37, NDK 30 and matching official
   Rust 1.100.1 host/ARM64/ARMv7 components are installed. The earlier Arch compiler cannot use
   the official target libraries despite reporting the same version. Android builds use the
   official `rust/bin`, a GCC/BFD host-linker wrapper, `.cache/android-target` and the cached
@@ -102,11 +102,15 @@ bwrap --bind / / --dev-bind /dev /dev \
 - Gradle 9.9.2 is downloaded and verified against its official SHA-256, also pinned in the
   wrapper properties. Google Maven returns 404 from this network even for known published
   artifacts. An ignored local Gradle init script redirects only Google Maven to a reachable
-  mirror; the source retains Google's canonical repository. APK assembly remains in progress.
-- All four hosted check jobs passed for `001bbc5`. The first Android preview job failed in
-  the third-party SDK bootstrap before compilation. The workflow now uses the runner's
-  preinstalled SDK and sets `NDK_HOME` in the build shell; the corrected workflow still needs
-  a successful hosted run.
+  mirror; the source retains Google's canonical repository. The missing SDK 36 platform and
+  build tools are now installed locally after checking their official repository SHA-1 values.
+  The workflow explicitly installs SDK 36 too, because the pinned Tauri libraries require it.
+- All four [hosted check jobs](https://github.com/The-Madani/Dropy/actions/runs/47684451589)
+  passed for `08cd1d1`. The corrected [Android preview workflow](https://github.com/The-Madani/Dropy/actions/runs/47684451611)
+  also passed and uploaded `dropy-android-preview`, a universal ARM32/ARM64 debug APK.
+  Download and installation instructions are in the [device-testing checklist](ANDROID_TESTING.md).
+  APK assembly is complete; installation and transfers on the owner's Android 12 phone
+  remain the next gate.
 
 ### Build-directory size
 

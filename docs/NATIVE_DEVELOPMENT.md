@@ -103,10 +103,13 @@ The initialized Android project is checked in under `src-tauri/gen/android`; run
 when creating or deliberately regenerating it, preserving the manifest and activity changes.
 The compatibility target is Android 7 (API 24) through the latest Android release. A newer
 build/target SDK does not raise the minimum. Keep the phone's WebView updated (Chromium 119+).
+Install SDK platforms and build tools for both 36 and 37: the app compiles against 37 while
+the pinned Tauri Android libraries compile against 36. This does not change the API 24 minimum.
 For older 32-bit ARM phones, install `armv7-linux-androideabi` as well as
 `aarch64-linux-android`, then build with `--target aarch64 armv7`.
-The first physical-phone test target is Android 12. No APK has been validated yet. See the
-[Android and Linux testing checklist](ANDROID_TESTING.md).
+The universal ARM32/ARM64 debug APK is now available from the successful Android preview
+workflow. The first physical-phone test target is Android 12; installation and transfers
+on a real device are still unvalidated. See the [download and testing checklist](ANDROID_TESTING.md).
 
 Before claiming Android support, validate:
 

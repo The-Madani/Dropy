@@ -34,19 +34,36 @@ Chromium 95 does not make the stylesheet compatible with every older WebView.
   and the source revision. Do not include live invitation tokens or private file contents in
   a public report.
 
-## Build an Android preview
+## Download the ready Android preview
+
+The universal ARM32/ARM64 debug APK for source revision `08cd1d1` was built successfully in
+[GitHub Actions](https://github.com/The-Madani/Dropy/actions/runs/47684451611). Download
+[the preview ZIP](https://nightly.link/The-Madani/Dropy/actions/runs/47684451611/dropy-android-preview.zip),
+extract it and install the `.apk` on the phone. The artifact is retained until March 6, 2027;
+later builds are available in the repository's **Actions → Android preview** workflow.
+The minimum Android version is 7 (API 24). Successful assembly does not establish physical
+device compatibility; Android 12 installation and transfers are still pending.
+
+The ZIP's SHA-256, as recorded by GitHub, is:
+
+```text
+837db24c20ddddd52185ad142832f32dd48b480215fb078f6e8dc4a2c676142a
+```
+
+## Build an Android preview from source
 
 Install Java, the Android SDK/NDK and the Rust Android target described in
 [native development](NATIVE_DEVELOPMENT.md). From this repository:
 
 ```sh
 npm ci
-npm run android:init -- --ci
-npm run android:build -- --debug --target aarch64
+npm run android:build -- --ci --debug --target aarch64
 ```
 
 The target above is for ARM64 phones. For a universal APK covering older 32-bit ARM phones,
 install both Rust Android targets and use `--target aarch64 armv7`. Use the APK path printed by a successful build.
+The Android project is already checked in; run `android:init` only when deliberately
+regenerating it, preserving the permission and activity changes.
 A debug APK is a development artifact and is not the signed public release. Transfer the
 APK to the phone and install it using Android's package installer. If Android asks to allow
 installation from that file manager/browser, allow that source for the installation.
