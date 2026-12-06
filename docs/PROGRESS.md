@@ -121,6 +121,11 @@ bwrap --bind / / --dev-bind /dev /dev \
   then launched it. Its embedded health and LAN configuration endpoints both return HTTP 200.
   Prepared a Persian-named text file, an empty file and a deterministic 16 MiB resume fixture
   with SHA-256 values in ignored `.cache/device-test` for the owner's physical test.
+- Local universal ARM32/ARM64 APK assembly now also passes after installing the missing SDK
+  36 packages. Its manifest confirms minimum API 24 and target API 37; its v2 signature and
+  16 KiB ZIP alignment checks pass. The local output is
+  `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`.
+  The APK served for the owner's test remains the verified GitHub artifact above.
 
 ### Build-directory size
 
