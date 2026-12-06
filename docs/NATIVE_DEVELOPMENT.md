@@ -100,8 +100,10 @@ npm run android:build -- --target aarch64
 ```
 
 These are development entry points, not proof that Android is complete. Initialization needs
-a working Java/SDK environment and generates `src-tauri/gen/android`; it has not been run
-successfully in this environment. No APK has been produced or validated.
+a working Java/SDK environment and generates `src-tauri/gen/android`. The package minimum is
+Android 7 (API 24); a newer build/target SDK does not raise it. The first physical-phone test
+target is Android 12. No APK has been produced or validated yet. See the
+[Android and Linux testing checklist](ANDROID_TESTING.md).
 
 Before claiming Android support, validate:
 

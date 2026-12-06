@@ -13,6 +13,11 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8787' },
     },
   },
-  build: { outDir: '../../dist', emptyOutDir: true },
+  build: {
+    outDir: '../../dist',
+    emptyOutDir: true,
+    // Android 12 shipped with Chromium 95; do not emit newer JavaScript syntax.
+    target: ['chrome95', 'safari15'],
+  },
   clearScreen: false,
 });

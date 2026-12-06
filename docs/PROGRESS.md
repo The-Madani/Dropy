@@ -62,6 +62,24 @@ bwrap --bind / / --dev-bind /dev /dev \
   TMPDIR=/tmp/opencode npm run desktop:probe
 ```
 
+### Android preview preparation
+
+- Added an [Android/Linux device-testing checklist](ANDROID_TESTING.md) covering pairing from
+  both sides, document-provider saving, rejection/cancellation, checksums, reconnection and
+  router-without-internet setup, plus the phone details to record.
+- Set the package minimum explicitly to Android 7 (API 24). Android 12 is the intended first
+  physical test; a newer target/build SDK is not a minimum-phone requirement.
+- The web bundle now targets Chromium 95/Safari 15 so Android 12's original WebView can parse
+  it. An updated Android System WebView is still expected.
+- Local build tools are staged under `/tmp/opencode/dropy-android` (JDK 21, cmdline-tools,
+  Rust `aarch64-linux-android` standard library). The SDK/NDK download and `tauri android init`
+  were started; no APK has been built or validated. Android run-time permissions and the
+  networking behavior on API 31/32 remain to be tested on the phone.
+- Unfinished Android work in the source tree: the storage adapter still uses the desktop save
+  dialog for mobile document output; separate staging and safe finalization have not been
+  implemented. The NDK host compiler/linker variables and Gradle dependencies for an offline
+  build are not yet prepared.
+
 ### Build-directory size
 
 The approximately 6 GiB `src-tauri/target` directory is a development build cache, not a

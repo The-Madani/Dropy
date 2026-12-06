@@ -30,6 +30,9 @@
     "shortDescription": "Direct file sharing between your devices",
     "category": "Utility",
     "license": "GPL-3.0-only",
+    "android": {
+      "minSdkVersion": 24
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
