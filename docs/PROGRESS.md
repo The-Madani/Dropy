@@ -96,10 +96,17 @@ bwrap --bind / / --dev-bind /dev /dev \
   Cargo registry under `/tmp/opencode/dropy-cargo`.
 - No physical phone is connected through ADB yet. The owner's Android 12 installation,
   two-way transfer, cancellation, local-network permission and offline launch remain pending.
-- The ARM64 native library compiled successfully with the official toolchain. APK assembly
-  then waited on a slow Gradle distribution download held by an earlier tool bootstrap and
-  timed out. The distribution is being fetched from a mirror with the official SHA-256 check;
-  no APK has been produced yet.
+- Both ARM64 and ARMv7 native libraries compiled successfully with the official toolchain.
+  Their ELF Android notes record API 24, and ARM64 load segments use 16 KiB alignment for
+  newer devices. These binary checks do not replace launch/transfer tests on Android.
+- Gradle 9.9.2 is downloaded and verified against its official SHA-256, also pinned in the
+  wrapper properties. Google Maven returns 404 from this network even for known published
+  artifacts. An ignored local Gradle init script redirects only Google Maven to a reachable
+  mirror; the source retains Google's canonical repository. APK assembly remains in progress.
+- All four hosted check jobs passed for `001bbc5`. The first Android preview job failed in
+  the third-party SDK bootstrap before compilation. The workflow now uses the runner's
+  preinstalled SDK and sets `NDK_HOME` in the build shell; the corrected workflow still needs
+  a successful hosted run.
 
 ### Build-directory size
 
