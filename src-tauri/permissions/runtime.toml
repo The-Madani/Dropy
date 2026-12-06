@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-local-runtime"
+description = "Read the connection address of this app's embedded local service."
+commands.allow = ["local_runtime"]

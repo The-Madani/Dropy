@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-Desktop first, with a shared English-first web client and optional Persian/RTL. No account service, no file upload backend, no content relay. The desktop package is a Tauri client, not an embedded local server. The local Node service must be started separately in this preview.
+Installable desktop and Android clients are the first-release target, with a shared English-first React interface and optional Persian/RTL. No account service, public host, file upload backend or content relay is required. PWA is excluded. Tauri now starts an embedded Rust coordinator from `packages/native-core`; the Node service remains the browser development/test harness. Complete native builds and Android storage are still pending validation. See [the roadmap](ROADMAP.md) and [native development](NATIVE_DEVELOPMENT.md).
 
 ## Modules and staged delivery
 
@@ -18,6 +18,8 @@ Each stage owns a bounded module and an acceptance gate:
 | 6 — Compatibility | Unit/integration suite, browser screenshots, CI                | Chromium automation first; physical browser/OS matrix explicitly pending                                 |
 
 ## Connection lifecycle
+
+The protocol-v1 lifecycle below is supported by the original Node coordinator and the new Rust coordinator. The Rust service binds an available IPv4 port, accepts direct local/private or link-local clients, and has no static website or upload route. Its Tauri adapter uses native WebSocket IPC, while the browser harness uses browser sockets. Joining another native host currently requires its local address before a pairing code; automatic network discovery is not implemented.
 
 1. A WebSocket client identifies a session, a device name/type and discovery preference.
 2. The server assigns a random device id and a secret resumable socket-session token (kept in sessionStorage).
@@ -52,4 +54,4 @@ Completion is sent only after the byte count and digest agree and the sink final
 
 Signaling reconnect alone does not stop an established direct transfer. A direct-channel interruption pauses transfers; the initiating peer attempts bounded ICE restarts. A permanently closed Data Channel may require disconnecting and pairing again. Restart-persistent file recovery, background mobile execution, native installers, network-isolation bypass and internet relay are not claimed in this version.
 
-Automatic direct discovery in a future standalone native service can use platform discovery APIs without changing the transfer protocol. Separate Android/iOS apps remain future work; the current mobile client is the responsive web interface.
+Automatic direct discovery can use platform APIs without changing the transfer protocol. The first-release mobile target is a standalone Android APK, with file-provider integration and physical compatibility still to be implemented and validated. iOS is deferred. The responsive browser interface is a development harness, not the intended installed mobile product.

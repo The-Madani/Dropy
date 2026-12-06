@@ -19,6 +19,9 @@ import {
   type Sink,
   type HistoryEntry,
 } from './storage';
+import { localOrigin, parsePairingTarget } from './connection';
+import { isNative, localRuntime, type NativeRuntime } from './runtime';
+import { connectSignal, type SignalConnection } from './signaling';
 
 export type TransferStatus =
   | 'offered'
@@ -160,7 +163,9 @@ export class DropyEngine {
     networkUrls: [],
   };
   private listeners = new Set<() => void>();
-  private ws?: WebSocket;
+  private ws?: SignalConnection;
+  private nativeRuntime?: NativeRuntime;
+  private connectionGeneration = 0;
   private reconnect?: ReturnType<typeof setTimeout>;
   private inviteTimer?: ReturnType<typeof setInterval>;
   private connections = new Map<string, Connection>();
@@ -214,7 +219,7 @@ export class DropyEngine {
       }
     }, 10000);
     window.addEventListener('online', () => {
-      if (this.ws?.readyState !== WebSocket.OPEN) {
+      if (!this.ws?.isOpen) {
         this.connect();
       }
     });
@@ -236,6 +241,9 @@ export class DropyEngine {
     };
     if (next.server) {
       try {
+        if (isNative()) {
+          next.server = localOrigin(next.server);
+        }
         const url = new URL(next.server);
         if (
           !['https:', 'http:'].includes(url.protocol) ||
@@ -248,7 +256,7 @@ export class DropyEngine {
           throw new Error();
         }
       } catch {
-        this.reportError('Enter a server origin, for example https://192.168.1.20:8787');
+        this.reportError('Enter a local device address, for example http://192.168.1.20:8787');
         return false;
       }
     }
@@ -260,7 +268,6 @@ export class DropyEngine {
         this.disconnect(id);
       }
       sessionStorage.removeItem('dropy.resume');
-      this.ws?.close();
       this.connect();
     } else {
       this.signal({ type: 'update', name: next.name, discoverable: next.discoverable });
@@ -268,92 +275,130 @@ export class DropyEngine {
     return true;
   }
   private endpoint() {
-    return this.state.settings.server || import.meta.env.VITE_SIGNALING_ORIGIN || location.origin;
+    return (
+      this.state.settings.server ||
+      this.nativeRuntime?.origin ||
+      import.meta.env.VITE_SIGNALING_ORIGIN ||
+      location.origin
+    );
   }
-  private connect() {
+  private async connect() {
+    const generation = ++this.connectionGeneration;
     clearTimeout(this.reconnect);
     const old = this.ws;
+    this.ws = undefined;
     if (old) {
-      old.onclose = null;
-      old.close();
+      old.close().catch(this.reportError);
     }
     this.patch({ status: 'connecting' });
-    let origin: URL;
     try {
-      origin = new URL(this.endpoint());
-      if (!['http:', 'https:'].includes(origin.protocol)) {
-        throw new Error('Set your Dropy server address in Settings to connect the desktop app.');
+      this.nativeRuntime ??= await localRuntime();
+      if (generation !== this.connectionGeneration) {
+        return;
       }
-      const wsUrl = new URL('/signal', origin);
-      wsUrl.protocol = origin.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(wsUrl);
+      const origin = new URL(this.endpoint());
+      if (!['http:', 'https:'].includes(origin.protocol)) {
+        throw new Error('The local connection service did not return a usable address.');
+      }
+      const ws = await connectSignal(origin.origin, {
+        message: (text) => {
+          if (generation !== this.connectionGeneration) {
+            return;
+          }
+          try {
+            this.onSignal(JSON.parse(text));
+          } catch {
+            this.reportError('The other device sent an invalid connection response.');
+          }
+        },
+        close: () => this.scheduleReconnect(generation),
+      });
+      if (generation !== this.connectionGeneration) {
+        await ws.close();
+        return;
+      }
       this.ws = ws;
-      ws.onopen = () =>
-        this.signal({
-          type: 'hello',
-          version: PROTOCOL_VERSION,
-          name: this.state.settings.name,
-          kind: /iPad|Tablet/.test(navigator.userAgent)
-            ? 'tablet'
-            : /Android|iPhone/.test(navigator.userAgent)
-              ? 'phone'
-              : 'laptop',
-          resume: sessionStorage.getItem('dropy.resume') ?? undefined,
-          discoverable: this.state.settings.discoverable,
+      this.signal({
+        type: 'hello',
+        version: PROTOCOL_VERSION,
+        name: this.state.settings.name,
+        kind: /iPad|Tablet/.test(navigator.userAgent)
+          ? 'tablet'
+          : /Android|iPhone/.test(navigator.userAgent)
+            ? 'phone'
+            : 'laptop',
+        resume: sessionStorage.getItem('dropy.resume') ?? undefined,
+        discoverable: this.state.settings.discoverable,
+      });
+      if (this.nativeRuntime) {
+        this.patch({
+          networkUrls:
+            origin.origin === this.nativeRuntime.origin
+              ? this.nativeRuntime.networkUrls
+              : [origin.origin],
         });
-      ws.onmessage = (e) => {
-        try {
-          this.onSignal(JSON.parse(e.data));
-        } catch {
-          this.reportError('The server sent an invalid response.');
-        }
-      };
-      ws.onerror = () => {
-        /* onclose performs bounded reconnection. */
-      };
-      ws.onclose = () => {
-        this.patch({ status: 'offline', invite: undefined, devices: [] });
-        this.reconnect = setTimeout(
-          () => this.connect(),
-          Math.min(1000 * 2 ** this.retryCount++, 15000),
-        );
-      };
-      fetch(new URL('/api/config', origin))
-        .then((r) => r.json())
-        .then((config) =>
-          this.patch({ networkUrls: Array.isArray(config.urls) ? config.urls : [] }),
-        )
-        .catch(() => {});
+      } else {
+        fetch(new URL('/api/config', origin))
+          .then((r) => r.json())
+          .then(
+            (config) =>
+              generation === this.connectionGeneration &&
+              this.patch({ networkUrls: Array.isArray(config.urls) ? config.urls : [] }),
+          )
+          .catch(() => {});
+      }
     } catch (error) {
-      this.patch({ status: 'offline' });
+      if (generation !== this.connectionGeneration) {
+        return;
+      }
+      this.scheduleReconnect(generation);
       this.reportError(error);
     }
+  }
+  private scheduleReconnect(generation: number) {
+    if (generation !== this.connectionGeneration) {
+      return;
+    }
+    this.patch({ status: 'offline', invite: undefined, devices: [] });
+    clearTimeout(this.reconnect);
+    this.reconnect = setTimeout(
+      () => this.connect(),
+      Math.min(1000 * 2 ** this.retryCount++, 15000),
+    );
   }
   retry = () => {
     this.retryCount = 0;
     this.connect();
   };
   private signal(msg: ClientMessage) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
+    if (this.ws?.isOpen) {
+      const generation = this.connectionGeneration;
+      this.ws.send(JSON.stringify(msg)).catch((error: unknown) => {
+        if (generation === this.connectionGeneration) {
+          this.reportError(error);
+          this.scheduleReconnect(generation);
+        }
+      });
     }
   }
   refreshInvite = () => this.signal({ type: 'invite' });
   join = (credential: string) => {
-    let value = credential.trim();
-    if (value.includes('#')) {
-      try {
-        value = new URLSearchParams(new URL(value).hash.slice(1)).get('pair') ?? '';
-      } catch {
-        value = '';
+    try {
+      const target = parsePairingTarget(credential);
+      if (isNative() && target.origin && target.origin !== this.endpoint()) {
+        if (this.state.peers.length) {
+          throw new Error('Disconnect your current devices before joining another local host.');
+        }
+        this.joinToken = target.credential;
+        if (!this.updateSettings({ ...this.state.settings, server: target.origin })) {
+          this.joinToken = undefined;
+        }
+      } else {
+        this.signal({ type: 'join', credential: target.credential });
       }
+    } catch (error) {
+      this.reportError(error);
     }
-    value = value.replace(/[\s-]/g, '');
-    if (value.length < 6) {
-      this.reportError('Enter a pairing code or a Dropy invitation link.');
-      return;
-    }
-    this.signal({ type: 'join', credential: value });
   };
   request = (id: string) => this.signal({ type: 'request', target: id });
   answer = (requestId: string, accept: boolean) => {

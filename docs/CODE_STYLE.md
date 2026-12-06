@@ -34,7 +34,10 @@ npm run lint:rust
 ```
 
 CI checks Prettier and ESLint before building and testing the web code. A separate job checks
-Rust formatting. Clippy requires a working native build environment; it is not part of the
+Rust formatting. The standalone Rust coordinator has its own tests and Clippy gate without
+WebView prerequisites; use `npm run test:native` and `npm run lint:native`. CI also runs the
+browser transfer suite against that Rust service and checks the Linux Tauri host. A host
+compilation check is not a distributable package. None of these native commands are part of the
 JavaScript-only `check` command.
 
 ## Writing readable code

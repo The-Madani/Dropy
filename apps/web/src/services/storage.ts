@@ -1,5 +1,6 @@
 import { openDB, type DBSchema } from 'idb';
 import { MAX_MEMORY_FILE, safeName, type FileMeta } from '../../../../packages/protocol/src/index';
+import { isNative } from './runtime';
 
 export interface HistoryEntry {
   id: string;
@@ -49,7 +50,7 @@ export interface Sink {
   location: string;
 }
 let reservedMemory = 0;
-export const isDesktop = () => '__TAURI_INTERNALS__' in window;
+export const isDesktop = isNative;
 export async function makeSink(file: FileMeta): Promise<Sink> {
   if (isDesktop()) {
     const { save } = await import('@tauri-apps/plugin-dialog');

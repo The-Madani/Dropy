@@ -48,6 +48,7 @@ import { engine, formatBytes, type Transfer, type Settings } from './services/en
 import { isDesktop, type HistoryEntry } from './services/storage';
 import { Dialog } from './components/Dialog';
 import type { Device } from '../../../packages/protocol/src/index';
+import { invitationUrl } from './services/connection';
 
 type View = 'transfers' | 'devices' | 'history' | 'settings';
 type Modal = 'pair' | 'send' | 'text' | 'scan' | 'help' | 'clear' | null;
@@ -116,7 +117,7 @@ function App() {
       state.networkUrls[0]
     ) {
       const network = new URL(state.networkUrls[0]);
-      if (import.meta.env.DEV) {
+      if (import.meta.env.DEV && !isDesktop()) {
         network.port = location.port;
       }
       invitationOrigin = network.origin;
@@ -124,7 +125,14 @@ function App() {
   } catch {
     /* The setup prompt handles a missing desktop server. */
   }
-  const inviteUrl = state.invite ? `${invitationOrigin}/#pair=${state.invite.token}` : '';
+  let inviteUrl = '';
+  if (state.invite && (!isDesktop() || state.networkUrls.length)) {
+    try {
+      inviteUrl = invitationUrl(invitationOrigin, state.invite.token, isDesktop());
+    } catch {
+      /* No reachable local interface is available yet. */
+    }
+  }
   useEffect(() => {
     engine.start();
   }, []);
@@ -473,7 +481,10 @@ function App() {
           }}
           aria-label="Dropy home"
         >
-          Dropy<span className="wordmark-period">.</span>
+          <span className="brand-symbol" aria-hidden="true" />
+          <span dir="ltr">
+            Dropy<span className="wordmark-period">.</span>
+          </span>
         </a>
         <div className="workspace-label">{t('A little closer.', 'کمی نزدیک‌تر.')}</div>
         <nav aria-label={t('Main navigation', 'منوی اصلی')}>
@@ -520,7 +531,7 @@ function App() {
               <strong>{state.settings.name}</strong>
               <span>
                 {t('This device', 'این دستگاه')}
-                {isDesktop() ? ' · Desktop' : ' · Web'}
+                {isDesktop() ? ' · App' : ' · Dev preview'}
               </span>
             </div>
             <span className={`connection-dot ${isOnline ? 'online' : ''}`} title={state.status} />
@@ -545,7 +556,12 @@ function App() {
       )}
       <main className="main-content">
         <div className="mobile-header">
-          <span className="wordmark">Dropy.</span>
+          <span className="wordmark">
+            <span className="brand-symbol" aria-hidden="true" />
+            <span dir="ltr">
+              Dropy<span className="wordmark-period">.</span>
+            </span>
+          </span>
           <button
             className="icon-button"
             onClick={() => setMenu(!menu)}
@@ -579,7 +595,7 @@ function App() {
           <button
             className={`server-status ${isOnline ? 'ready' : ''}`}
             onClick={() => !isOnline && engine.retry()}
-            title={t('Connection to the pairing server', 'ارتباط با سرور اتصال')}
+            title={t('Local connection service', 'سرویس اتصال محلی')}
           >
             {isOnline ? (
               <Wifi size={15} />
@@ -593,7 +609,7 @@ function App() {
                 ? t('Ready to connect', 'آمادهٔ اتصال')
                 : state.status === 'connecting'
                   ? t('Connecting…', 'در حال اتصال…')
-                  : t('Server offline · Retry', 'سرور قطع است · تلاش مجدد')}
+                  : t('Connection unavailable · Retry', 'اتصال در دسترس نیست · تلاش مجدد')}
             </span>
           </button>
         </header>
@@ -951,26 +967,31 @@ function App() {
               </label>
             </SettingsSection>
             <SettingsSection
-              title={t('Connection server', 'سرور اتصال')}
+              title={t('Local connection', 'اتصال محلی')}
               description={t(
-                'The server introduces your devices. Your files travel directly between them.',
-                'سرور دستگاه‌ها را به هم معرفی می‌کند؛ فایل‌ها مستقیم منتقل می‌شوند.',
+                'One device hosts the connection. Files travel directly between your devices.',
+                'یکی از دستگاه‌ها میزبان اتصال است؛ فایل‌ها مستقیم بین دستگاه‌های شما منتقل می‌شوند.',
               )}
             >
               <label className="field">
-                {t('Server address', 'آدرس سرور')}
+                {t('Other device address (optional)', 'آدرس دستگاه دیگر (اختیاری)')}
                 <input
                   type="url"
                   dir="ltr"
-                  placeholder="https://192.168.1.20:8787"
+                  placeholder="http://192.168.1.20:8787"
                   value={draft.server}
                   onChange={(e) => setDraft({ ...draft, server: e.target.value })}
                 />
                 <small>
-                  {t(
-                    'Leave empty to use this website’s server. The desktop app needs a server address.',
-                    'برای استفاده از سرور همین وب‌سایت خالی بگذارید. اپ دسکتاپ به آدرس سرور نیاز دارد.',
-                  )}
+                  {isDesktop()
+                    ? t(
+                        'Leave empty to host inside this app. To join, enter the address from the other app’s Connection guide, then its pairing code. No internet is needed.',
+                        'برای میزبانی داخل همین اپ خالی بگذارید. برای اتصال، آدرس راهنمای اتصال اپ دیگر و سپس کد آن را وارد کنید. اینترنت لازم نیست.',
+                      )
+                    : t(
+                        'Development preview: leave empty to use the local development service.',
+                        'پیش‌نمایش توسعه: برای استفاده از سرویس محلی توسعه خالی بگذارید.',
+                      )}
                 </small>
               </label>
             </SettingsSection>
@@ -1218,17 +1239,27 @@ function App() {
           <div className="help-content">
             <h3>{t('On the same network', 'در یک شبکه')}</h3>
             <p>
-              {t(
-                'Run the Dropy server on one computer. Open its address on both devices, then use a pairing code or QR. Nearby discovery lists only devices on that local server; it does not scan your Wi-Fi.',
-                'سرور Dropy را روی یک کامپیوتر اجرا کنید. آدرس آن را در هر دو دستگاه باز و با کد یا QR متصل شوید. فهرست دستگاه‌ها مخصوص همان سرور محلی است و شبکهٔ Wi-Fi را اسکن نمی‌کند.',
-              )}
+              {isDesktop()
+                ? t(
+                    'Open Dropy on both devices on the same local network. This app hosts its connection service automatically. On the other app, enter one of the addresses below in Settings, then enter this device’s pairing code. Automatic network discovery is not available yet.',
+                    'Dropy را روی دو دستگاه در یک شبکه محلی باز کنید. سرویس اتصال داخل اپ خودکار اجرا می‌شود. در تنظیمات اپ دیگر یکی از آدرس‌های زیر و سپس کد این دستگاه را وارد کنید. کشف خودکار شبکه هنوز آماده نیست.',
+                  )
+                : t(
+                    'Run the Dropy server on one computer. Open its address on both devices, then use a pairing code or QR. Nearby discovery lists only devices on that local server; it does not scan your Wi-Fi.',
+                    'سرور Dropy را روی یک کامپیوتر اجرا کنید. آدرس آن را در هر دو دستگاه باز و با کد یا QR متصل شوید. فهرست دستگاه‌ها مخصوص همان سرور محلی است و شبکهٔ Wi-Fi را اسکن نمی‌کند.',
+                  )}
             </p>
-            <h3>{t('Use a secure address', 'از آدرس امن استفاده کنید')}</h3>
+            <h3>{t('Verify the other device', 'دستگاه مقابل را بررسی کنید')}</h3>
             <p>
-              {t(
-                'HTTPS is required for the camera and some storage features. Localhost works on the computer running the server, but a phone needs that computer’s LAN address or a trusted HTTPS hostname.',
-                'دوربین و برخی قابلیت‌های ذخیره‌سازی به HTTPS نیاز دارند. localhost فقط روی دستگاه میزبان کار می‌کند. گوشی به آدرس شبکه یا دامنهٔ امن میزبان نیاز دارد.',
-              )}
+              {isDesktop()
+                ? t(
+                    'Use only addresses on your local network. Connection setup on the local service is not encrypted yet: compare the six-digit security code on both devices before sending sensitive files. Only accept requests you recognize.',
+                    'فقط از آدرس‌های شبکه محلی استفاده کنید. هماهنگی اتصال فعلاً رمزنگاری نشده است؛ پیش از ارسال فایل حساس کد امنیتی شش‌رقمی دو دستگاه را مقایسه کنید و فقط درخواست‌های آشنا را بپذیرید.',
+                  )
+                : t(
+                    'HTTPS is required for the camera and some storage features. Localhost works on the computer running the server, but a phone needs that computer’s LAN address or a trusted HTTPS hostname.',
+                    'دوربین و برخی قابلیت‌های ذخیره‌سازی به HTTPS نیاز دارند. localhost فقط روی دستگاه میزبان کار می‌کند. گوشی به آدرس شبکه یا دامنهٔ امن میزبان نیاز دارد.',
+                  )}
             </p>
             {state.networkUrls.map((url) => (
               <div className="address-line" key={url}>

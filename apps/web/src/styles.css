@@ -1,8 +1,11 @@
 @import 'tailwindcss';
 
 :root {
-  font-family: 'Geist', system-ui, sans-serif;
+  --font-latin: 'Manrope Variable', system-ui, sans-serif;
+  --font-ui: 'Manrope Variable', 'Estedad Variable', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
+  line-height: 1.6;
   color: var(--text);
   background: var(--ground);
   font-synthesis: none;
@@ -113,7 +116,7 @@ h1,
 h2,
 h3,
 strong {
-  font-weight: 500;
+  font-weight: 600;
 }
 svg {
   flex-shrink: 0;
@@ -138,11 +141,12 @@ svg {
   background: var(--ground);
 }
 .wordmark {
-  font-family: 'Geist', sans-serif;
+  font-family: var(--font-latin);
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 9px;
   font-size: 34px;
-  letter-spacing: -2px;
+  letter-spacing: -0.04em;
   line-height: 1;
   font-weight: 600;
   width: max-content;
@@ -150,6 +154,14 @@ svg {
 }
 .wordmark-period {
   color: var(--primary);
+}
+.brand-symbol {
+  display: inline-block;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  background: var(--primary);
+  mask: url('../../../assets/brand/dropy.svg') center / contain no-repeat;
 }
 .workspace-label {
   margin: 13px 17px 42px;
@@ -1315,12 +1327,16 @@ input[type='checkbox']:checked::after {
     transform: rotate(360deg);
   }
 }
-[dir='rtl'] {
-  font-family: 'Vazirmatn', sans-serif;
+:root:lang(fa) {
+  line-height: 1.85;
 }
-[dir='rtl'] h1,
-[dir='rtl'] h2 {
+:root:lang(fa) h1,
+:root:lang(fa) h2,
+:root:lang(fa) h3 {
   letter-spacing: 0;
+}
+:root:lang(fa) h1 {
+  line-height: 1.55;
 }
 @media (min-width: 1560px) {
   .main-content {
