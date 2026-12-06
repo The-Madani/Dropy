@@ -3,6 +3,7 @@ import {
   invitationUrl,
   localOrigin,
   parsePairingTarget,
+  shareInvitationUrl,
 } from '../../apps/web/src/services/connection';
 
 describe('local app connection addresses', () => {
@@ -45,9 +46,23 @@ describe('local app connection addresses', () => {
   it('keeps the code-only path available without a camera', () => {
     expect(parsePairingTarget('1234 5678')).toEqual({ credential: '12345678' });
     expect(parsePairingTarget('1234-5678')).toEqual({ credential: '12345678' });
+    expect(parsePairingTarget('۱۲۳۴ ۵۶۷۸')).toEqual({ credential: '12345678' });
+    expect(parsePairingTarget('\u2066١٢٣٤ ٥٦٧٨\u2069')).toEqual({ credential: '12345678' });
     expect(() => parsePairingTarget('1234')).toThrow();
     expect(() =>
       parsePairingTarget('dropy://pair?origin=https://example.com#pair=' + 'a'.repeat(64)),
     ).toThrow();
+  });
+
+  it('shares an HTTP invitation that can open the app and retains a local-only endpoint', () => {
+    const token = 'b'.repeat(64);
+    const link = shareInvitationUrl('http://192.168.1.20:4567', token, true);
+    expect(link).toBe(`http://192.168.1.20:4567/pair#pair=${token}`);
+    expect(parsePairingTarget(link)).toEqual({
+      origin: 'http://192.168.1.20:4567',
+      credential: token,
+    });
+    expect(() => parsePairingTarget(`https://example.com/pair#pair=${token}`)).toThrow();
+    expect(() => parsePairingTarget(`http://192.168.1.20:4567/other#pair=${token}`)).toThrow();
   });
 });

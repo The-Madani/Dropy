@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use futures_util::SinkExt;
@@ -67,6 +67,7 @@ impl LocalService {
                 }),
             )
             .route("/api/config", get(config))
+            .route("/pair", get(pair_page))
             .route("/signal", get(upgrade))
             .with_state(state.clone());
 
@@ -123,6 +124,25 @@ fn request_allowed(state: &ServiceState, address: SocketAddr, headers: &HeaderMa
         && host.is_some_and(|host| state.hosts.contains(host))
         && !headers.contains_key("forwarded")
         && !headers.contains_key("x-forwarded-for")
+}
+
+async fn pair_page(
+    State(state): State<Arc<ServiceState>>,
+    ConnectInfo(address): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    if !request_allowed(&state, address, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    (
+        [
+            (header::CACHE_CONTROL, "no-store"),
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+        ],
+        Html(include_str!("pair.html")),
+    )
+        .into_response()
 }
 
 async fn config(

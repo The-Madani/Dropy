@@ -3,9 +3,33 @@ package io.dropy.app
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    // Inset the WebView itself, including fixed drawers and HTML dialogs. Using only
+    // CSS padding leaves these overlays underneath system bars on Android WebView.
+    ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->
+      val bars = windowInsets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+      )
+      val keyboard = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+      val params = view.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+        ?: android.widget.FrameLayout.LayoutParams(
+          android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+          android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        )
+      params.setMargins(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+      view.layoutParams = params
+      WindowInsetsCompat.CONSUMED
+    }
+    ViewCompat.requestApplyInsets(webView)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)

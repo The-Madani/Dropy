@@ -8,6 +8,11 @@
     "allow-local-runtime",
     "allow-native-peer",
     "dialog:allow-save",
+    "deep-link:allow-get-current",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "http://*" }, { "url": "https://*" }]
+    },
     "fs:allow-open",
     "fs:allow-mkdir",
     "fs:allow-read",

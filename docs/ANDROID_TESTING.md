@@ -22,8 +22,11 @@ Chromium 95 does not make the stylesheet compatible with every older WebView.
 
 - Use an Android phone and the Linux native app built from the same source revision. The
   browser development app uses a different transport and cannot pair with the native app.
-- Connect both devices to the same trusted local network. Keep both apps open and the phone
-  screen awake during the transfer. Guest Wi-Fi/client isolation can block direct connections.
+- Connect both devices to the same trusted local network. Both devices connected to the
+  same router/modem must work. A phone hotspot is also a local network: one device turns on
+  the hotspot and the other joins it; internet access is not required. Keep both apps open
+  and the phone screen awake during the transfer. Guest Wi-Fi/client isolation can block
+  direct connections. Test both topologies and record which one was used.
 - Start with copies of test files and a new destination. Native receives first use private
   temporary app storage. The save picker opens after the size and SHA-256 checks pass.
   Cancelling before export removes the temporary file. A provider failure or cancellation
@@ -36,27 +39,18 @@ Chromium 95 does not make the stylesheet compatible with every older WebView.
 
 ## Download the ready Android preview
 
-The universal ARM32/ARM64 debug APK for source revision `08cd1d1` was built successfully in
-[GitHub Actions](https://github.com/The-Madani/Dropy/actions/runs/47684451611). Download
-[the preview ZIP](https://nightly.link/The-Madani/Dropy/actions/runs/47684451611/dropy-android-preview.zip),
-extract it and install the `.apk` on the phone. The artifact is retained until March 6, 2027;
-later builds are available in the repository's **Actions → Android preview** workflow.
+The current universal ARM32/ARM64 debug APK is served from the development machine at
+`http://192.168.1.2:8787/dropy-android7plus-preview.apk`. It is built from the current
+working tree, not from the older GitHub artifact. The APK is 42,641,467 bytes (about 41 MB)
+with SHA-256:
+
+```text
+0a391390f91092d6c2e40490944580198ada064a4f51ee3f87fd25eeb3d99254
+```
+
 The minimum Android version is 7 (API 24). Successful assembly does not establish physical
 device compatibility; Android 12 installation and transfers are still pending.
-The ZIP is about 92 MB; the extracted debug APK is 336,706,194 bytes (about 337 MB).
-Its debug symbols are retained, so this is not a measurement of an optimized release.
-
-The ZIP's SHA-256, as recorded by GitHub, is:
-
-```text
-837db24c20ddddd52185ad142832f32dd48b480215fb078f6e8dc4a2c676142a
-```
-
-The extracted APK's SHA-256 is:
-
-```text
-92190902a1a09693bb64a40cae1c31283fd514621f070b06a6436466f772a331
-```
+The debug APK is a development artifact and is not the signed public release.
 
 ## Build an Android preview from source
 
@@ -78,14 +72,16 @@ installation from that file manager/browser, allow that source for the installat
 
 ## Pair without a camera
 
-1. Open the Linux app. Leave **Settings → Local connection → Other device address** empty
-   and save. Open **Connection guide** and find its LAN address, for example
-   `http://192.168.1.20:41234`. Use the address actually shown by the app; its port can change
-   after a restart. Do not use `127.0.0.1` or a container interface address on the phone.
-2. Open Dropy on Android. In **Settings → Local connection**, enter the Linux address and
-   save. Grant local network access if Android requests it.
-3. Enter the Linux app's eight-digit pairing code on Android. Accept the device request on
-   Linux and compare the six-digit security codes on both screens.
+1. Open the Linux app. Open **Connection guide** and copy its LAN address (for example
+   `http://192.168.1.20:41234`) and its eight-digit pairing code. Use the address actually
+   shown by the app; its port can change after a restart. Do not use `127.0.0.1` or a
+   container interface address on the phone.
+2. Open Dropy on Android and tap **Add device** or **Receive files**. In the connection
+   dialog, enter the Linux address and code, or paste the invitation link. A short code
+   alone cannot discover another app. Grant local network access if Android requests it.
+3. Accept the device request on Linux and compare the six-digit security codes on both
+   screens. Repeat once with both devices on the same router and once with the phone
+   joining the other device's hotspot.
 4. Once Linux hosting works, also test the reverse: let Android host by leaving its address
    setting empty, then enter its displayed LAN address on Linux and pair again. This checks
    that the phone's embedded service can accept connections too.

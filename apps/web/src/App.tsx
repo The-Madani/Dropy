@@ -47,8 +47,10 @@ import QRCode from 'qrcode';
 import { engine, formatBytes, type Transfer, type Settings } from './services/engine';
 import { isDesktop, type HistoryEntry } from './services/storage';
 import { Dialog } from './components/Dialog';
+import { MessageText } from './components/MessageText';
 import type { Device } from '../../../packages/protocol/src/index';
-import { invitationUrl } from './services/connection';
+import { invitationUrl, parsePairingTarget, shareInvitationUrl } from './services/connection';
+import { openWebLink } from './services/links';
 
 type View = 'transfers' | 'devices' | 'history' | 'settings';
 type Modal = 'pair' | 'send' | 'text' | 'scan' | 'help' | 'clear' | null;
@@ -83,6 +85,8 @@ function App() {
   const [selectedPeer, setSelectedPeer] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [joinCode, setJoinCode] = useState('');
+  const [joinHost, setJoinHost] = useState(state.settings.server);
+  const [pairError, setPairError] = useState('');
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -138,15 +142,55 @@ function App() {
     /* The setup prompt handles a missing desktop server. */
   }
   let inviteUrl = '';
+  let shareUrl = '';
   if (state.invite && (!isDesktop() || state.networkUrls.length)) {
     try {
       inviteUrl = invitationUrl(invitationOrigin, state.invite.token, isDesktop());
+      shareUrl = shareInvitationUrl(invitationOrigin, state.invite.token, isDesktop());
     } catch {
       /* No reachable local interface is available yet. */
     }
   }
   useEffect(() => {
     engine.start();
+  }, []);
+  useEffect(() => {
+    if (!isDesktop()) {
+      return;
+    }
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    let lastInvitation = '';
+    const receive = (urls: string[]) => {
+      const url = urls.find((value) => value.startsWith('dropy://pair?'));
+      if (!url || cancelled || url === lastInvitation) {
+        return;
+      }
+      try {
+        const target = parsePairingTarget(url);
+        lastInvitation = url;
+        setJoinHost(target.origin ?? '');
+        setJoinCode(url);
+        setPairError('');
+        setModal('pair');
+      } catch (error) {
+        engine.reportError(error);
+      }
+    };
+    void import('@tauri-apps/plugin-deep-link')
+      .then(async ({ getCurrent, onOpenUrl }) => {
+        unlisten = await onOpenUrl(receive);
+        if (cancelled) {
+          unlisten();
+          return;
+        }
+        receive((await getCurrent()) ?? []);
+      })
+      .catch(engine.reportError);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, []);
   useEffect(() => {
     document.documentElement.lang = fa ? 'fa' : 'en';
@@ -211,14 +255,19 @@ function App() {
     import('@zxing/browser')
       .then(async ({ BrowserQRCodeReader }) => {
         const reader = new BrowserQRCodeReader();
-        controls = await reader.decodeFromVideoDevice(
-          undefined,
+        controls = await reader.decodeFromConstraints(
+          { video: { facingMode: { ideal: 'environment' } }, audio: false },
           video.current!,
           (result, _error, control) => {
             if (result && !cancelled) {
               control.stop();
-              engine.join(result.getText());
-              setModal(null);
+              if (engine.join(result.getText())) {
+                setModal(null);
+              } else {
+                setCameraError(
+                  t('This QR is not a valid Dropy invitation.', 'این QR دعوت معتبر Dropy نیست.'),
+                );
+              }
             }
           },
         );
@@ -228,7 +277,20 @@ function App() {
       })
       .catch((error) => {
         if (!cancelled) {
-          setCameraError((error as Error).message);
+          const denied = ['NotAllowedError', 'PermissionDeniedError'].includes(
+            (error as Error).name,
+          );
+          setCameraError(
+            denied
+              ? t(
+                  'Camera permission was denied. Allow Camera in the app permissions, then try again. You can also connect with an address and code.',
+                  'مجوز دوربین داده نشد. در مجوزهای برنامه دسترسی دوربین را فعال کنید و دوباره امتحان کنید؛ اتصال با آدرس و کد هم در دسترس است.',
+                )
+              : t(
+                  'The camera could not start. Close any other app using it, or connect with an address and code.',
+                  'دوربین باز نشد. برنامه‌های دیگری که از آن استفاده می‌کنند ببندید یا با آدرس و کد متصل شوید.',
+                ),
+          );
         }
       });
     return () => {
@@ -265,6 +327,12 @@ function App() {
   function navigate(next: View) {
     setView(next);
     setMenu(false);
+  }
+  function openPair() {
+    setJoinHost(state.settings.server);
+    setJoinCode('');
+    setPairError('');
+    setModal('pair');
   }
   const peerSelect = (
     <label className="field">
@@ -376,7 +444,10 @@ function App() {
       </div>
       <p className="panel-description">
         {canTransfer
-          ? t('Scan with your other device to pair.', 'برای اتصال با دستگاه دیگر اسکن کنید.')
+          ? t(
+              'Scan this QR in Dropy on the other device. It includes this device’s address.',
+              'این QR را داخل Dropy دستگاه دیگر اسکن کنید؛ آدرس دستگاه هم در آن هست.',
+            )
           : t('Pairing is disabled on this system.', 'اتصال در این سیستم غیرفعال است.')}
       </p>
       <div className="qr-wrap">
@@ -434,13 +505,22 @@ function App() {
           <RefreshCw size={14} />
         </button>
       </div>
+      {isDesktop() && state.networkUrls[0] && (
+        <label className="field pairing-address">
+          {t('Pairing address', 'آدرس اتصال')}
+          <input readOnly dir="ltr" value={state.networkUrls[0]} />
+          <small>
+            {t(
+              'For manual pairing, enter this address and the code on the other device.',
+              'برای اتصال دستی، این آدرس و کد را در دستگاه دیگر وارد کنید.',
+            )}
+          </small>
+        </label>
+      )}
       <button
         className="button secondary full"
         disabled={!isOnline || !canTransfer}
-        onClick={() => {
-          setModal('pair');
-          setJoinCode('');
-        }}
+        onClick={openPair}
       >
         <Link2 size={15} />
         {t('Enter a pairing code', 'ورود کد اتصال')}
@@ -748,11 +828,7 @@ function App() {
                       <Plus size={18} />
                       {t('Send files', 'ارسال فایل')}
                     </button>
-                    <button
-                      className="button secondary"
-                      disabled={!canTransfer}
-                      onClick={() => setModal('pair')}
-                    >
+                    <button className="button secondary" disabled={!canTransfer} onClick={openPair}>
                       <Download size={16} />
                       {t('Receive files', 'دریافت فایل')}
                     </button>
@@ -776,11 +852,7 @@ function App() {
                         </span>
                       )}
                     </h2>
-                    <button
-                      className="text-button"
-                      disabled={!canTransfer}
-                      onClick={() => setModal('pair')}
-                    >
+                    <button className="text-button" disabled={!canTransfer} onClick={openPair}>
                       <Plus size={14} />
                       {t('Add device', 'افزودن دستگاه')}
                     </button>
@@ -1074,7 +1146,7 @@ function App() {
                     {message.direction === 'send' ? t('To', 'به') : t('From', 'از')}{' '}
                     {message.peerName}
                   </span>
-                  <p dir="auto">{message.text}</p>
+                  <MessageText text={message.text} />
                   <button className="text-button" onClick={() => copy(message.text, message.id)}>
                     {copied === message.id ? <Check size={14} /> : <Copy size={14} />}
                     {t('Copy', 'کپی')}
@@ -1097,17 +1169,60 @@ function App() {
         <Dialog title={t('Connect a device', 'اتصال دستگاه')} onClose={() => setModal(null)}>
           <p className="dialog-description">
             {t(
-              'Open Dropy on both devices on the same network. Enter the code shown on the other device.',
-              'Dropy را روی هر دو دستگاه در یک شبکه باز کنید و کد دستگاه دیگر را وارد کنید.',
+              isDesktop()
+                ? 'Scan a QR, paste an invitation link, or enter the other device’s address and code below.'
+                : 'Open Dropy on both devices on the same network. Enter the code shown on the other device.',
+              isDesktop()
+                ? 'QR را اسکن کنید، لینک دعوت را بچسبانید، یا آدرس و کد دستگاه دیگر را اینجا وارد کنید.'
+                : 'Dropy را روی هر دو دستگاه در یک شبکه باز کنید و کد دستگاه دیگر را وارد کنید.',
             )}
           </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              engine.join(joinCode);
-              setModal(null);
+              if (isDesktop() && !joinCode.includes('://') && !joinHost.trim()) {
+                setPairError(
+                  t(
+                    'Enter the other device’s address too. A short code alone cannot find another app on the network.',
+                    'آدرس دستگاه دیگر را هم وارد کنید. کد کوتاه به‌تنهایی نمی‌تواند برنامهٔ دیگر را در شبکه پیدا کند.',
+                  ),
+                );
+                return;
+              }
+              if (engine.join(joinCode, joinHost)) {
+                setModal(null);
+              } else {
+                setPairError(
+                  t(
+                    'Check the address and invitation, then try again.',
+                    'آدرس و کد یا لینک دعوت را بررسی و دوباره امتحان کنید.',
+                  ),
+                );
+              }
             }}
           >
+            {isDesktop() && !joinCode.includes('://') && (
+              <label className="field">
+                {t('Other device address', 'آدرس دستگاه دیگر')}
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="http://192.168.1.20:41234"
+                  value={joinHost}
+                  onChange={(e) => {
+                    setJoinHost(e.target.value);
+                    setPairError('');
+                  }}
+                  aria-describedby="pair-address-help"
+                />
+                <small id="pair-address-help">
+                  {t(
+                    'Shown next to the QR on the other device. Both devices must be on the same network.',
+                    'کنار QR دستگاه دیگر نمایش داده می‌شود. هر دو دستگاه باید به یک شبکه وصل باشند.',
+                  )}
+                </small>
+              </label>
+            )}
             <label className="field">
               {t('Pairing code or invitation link', 'کد اتصال یا لینک دعوت')}
               <input
@@ -1120,15 +1235,17 @@ function App() {
                 required
               />
             </label>
+            {pairError && (
+              <p className="pair-error" role="alert">
+                {pairError}
+              </p>
+            )}
             <div className="dialog-actions">
               <button type="button" className="button secondary" onClick={() => setModal('scan')}>
                 <ScanLine size={16} />
                 {t('Scan QR', 'اسکن QR')}
               </button>
-              <button
-                className="button primary"
-                disabled={!isOnline || !canTransfer || !joinCode.trim()}
-              >
+              <button className="button primary" disabled={!canTransfer || !joinCode.trim()}>
                 {t('Connect', 'اتصال')}
                 <ArrowRight size={16} />
               </button>
@@ -1140,16 +1257,33 @@ function App() {
             <strong dir="ltr">{state.invite?.code}</strong>
             <button
               className="text-button"
-              disabled={!inviteUrl}
-              onClick={() => copy(inviteUrl, 'link')}
+              disabled={!shareUrl}
+              onClick={() => copy(shareUrl, 'link')}
             >
               {copied === 'link' ? <Check size={14} /> : <Copy size={14} />}
               {t('Copy invitation link', 'کپی لینک دعوت')}
             </button>
+            {shareUrl && (
+              <a
+                className="invitation-link"
+                href={shareUrl}
+                target="_blank"
+                rel="noreferrer"
+                dir="ltr"
+                onClick={(event) => {
+                  if (isDesktop()) {
+                    event.preventDefault();
+                    void openWebLink(shareUrl).catch(engine.reportError);
+                  }
+                }}
+              >
+                {shareUrl}
+              </a>
+            )}
             <small>
               {t(
-                'Use a reachable LAN address or HTTPS hostname, not localhost.',
-                'از آدرس قابل دسترس شبکه یا دامنهٔ HTTPS استفاده کنید، نه localhost.',
+                'Open this invitation on the other device with Dropy installed, or paste it into its pairing form.',
+                'این دعوت را در دستگاه دیگر که Dropy روی آن نصب است باز کنید، یا در فرم اتصال آن بچسبانید.',
               )}
             </small>
           </div>

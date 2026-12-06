@@ -3,6 +3,7 @@ use std::time::Duration;
 use dropy_core::{LocalService, RuntimeInfo};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
@@ -190,4 +191,30 @@ async fn limits_pairing_guesses_and_rejects_forwarded_connections() {
         .await
         .expect_err("proxy cannot establish LAN membership");
     assert!(error.to_string().contains("403"));
+}
+
+#[tokio::test]
+async fn serves_an_offline_invitation_handoff_only_for_local_hosts() {
+    let service = LocalService::start().await.unwrap();
+    let address = service.info().origin.trim_start_matches("http://");
+    for (host, expected) in [(address, "200 OK"), ("untrusted.example", "403 Forbidden")] {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        stream
+            .write_all(
+                format!("GET /pair HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        assert!(response.contains(expected));
+        if host == address {
+            assert!(response.contains("dropy://pair"));
+            assert!(response.contains("location.hash"));
+            assert!(response.contains("no-store"));
+            assert!(response.contains("no-referrer"));
+            assert!(response.contains("default-src 'none'"));
+        }
+    }
 }

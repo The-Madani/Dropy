@@ -295,7 +295,7 @@ export class DropyEngine {
     if (old) {
       old.close().catch(this.reportError);
     }
-    this.patch({ status: 'connecting' });
+    this.patch({ status: 'connecting', invite: undefined, devices: [] });
     try {
       this.nativeRuntime ??= await localRuntime();
       if (generation !== this.connectionGeneration) {
@@ -398,12 +398,15 @@ export class DropyEngine {
     this.reportError(transportError(this.state.transport));
     return false;
   }
-  join = (credential: string) => {
+  join = (credential: string, host?: string): boolean => {
     if (!this.requireTransport()) {
-      return;
+      return false;
     }
     try {
       const target = parsePairingTarget(credential);
+      if (isNative() && !target.origin && host?.trim()) {
+        target.origin = localOrigin(host);
+      }
       if (isNative() && target.origin && target.origin !== this.endpoint()) {
         if (this.state.peers.length) {
           throw new Error('Disconnect your current devices before joining another local host.');
@@ -411,12 +414,21 @@ export class DropyEngine {
         this.joinToken = target.credential;
         if (!this.updateSettings({ ...this.state.settings, server: target.origin })) {
           this.joinToken = undefined;
+          return false;
         }
       } else {
-        this.signal({ type: 'join', credential: target.credential });
+        if (this.ws?.isOpen && this.state.status === 'online') {
+          this.signal({ type: 'join', credential: target.credential });
+        } else {
+          this.joinToken = target.credential;
+          this.retry();
+        }
       }
+      this.clearMessage();
+      return true;
     } catch (error) {
       this.reportError(error);
+      return false;
     }
   };
   request = (id: string) => {

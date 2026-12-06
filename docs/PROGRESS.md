@@ -1,5 +1,22 @@
 # Development progress
 
+## December 7, 2026 — Pairing and Android preview fixes
+
+- Pairing now requires a reachable device address together with the short code; Persian and
+  Eastern-Arabic digits are normalized. A pending join survives connection setup, and the
+  desktop app accepts `dropy://pair?origin=…#pair=…` links. The coordinator serves a local-only
+  `/pair` handoff page for browsers without the app.
+- Android adds the camera permission and a non-required camera feature, requests the
+  environment-facing camera, insets the WebView itself, and uses an RTL-first font stack.
+  Received HTTP links are clickable without allowing executable or local-file URLs.
+- The debug APK no longer keeps native debug symbols in the installable package. The universal
+  ARM32/ARM64 debug build is 42,641,467 bytes (about 41 MB), down from 547,607,120 bytes
+  before stripping. It is served from the development machine for the owner's physical
+  Android 12 test.
+- `npm run check` passes with 37 tests. Native-core passes four unit tests and five coordinator
+  tests, including the local-only `/pair` page. Physical Android installation and transfers
+  remain unverified.
+
 ## December 6, 2026 — Native transport work
 
 The current work addresses the Linux WebView's missing WebRTC APIs. The existing browser

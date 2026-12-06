@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Dropy — Connect a device</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.8;
+      }
+      body {
+        margin: 0;
+        padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+      }
+      main {
+        max-width: 440px;
+        margin: 12vh auto;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      p {
+        margin-block: 24px;
+      }
+      a {
+        display: block;
+        padding: 14px 20px;
+        background: #087f6d;
+        color: white;
+        border-radius: 8px;
+        text-align: center;
+        text-decoration: none;
+      }
+      a[hidden] {
+        display: none;
+      }
+      label {
+        display: block;
+        margin-top: 28px;
+      }
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        margin-top: 10px;
+        padding: 12px;
+        font: inherit;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dropy</h1>
+      <p id="intro">
+        Open this invitation in the installed Dropy app. Both devices must be on the same network.
+      </p>
+      <a id="open" hidden>Open Dropy</a>
+      <p id="invalid" hidden>This invitation is incomplete. Ask the other device for a new link.</p>
+      <label id="fallback" hidden>
+        <span id="hint">If the app does not open, copy this link into Dropy’s pairing form.</span>
+        <textarea
+          id="invitation"
+          readonly
+          rows="4"
+          dir="ltr"
+          aria-label="Invitation link"
+        ></textarea>
+      </label>
+    </main>
+    <script>
+      const fa = navigator.language.startsWith('fa');
+      if (fa) {
+        document.documentElement.lang = 'fa';
+        document.documentElement.dir = 'rtl';
+        document.getElementById('intro').textContent =
+          'این دعوت را با برنامهٔ نصب‌شدهٔ Dropy باز کنید. هر دو دستگاه باید به یک شبکه وصل باشند.';
+        document.getElementById('open').textContent = 'باز کردن Dropy';
+        document.getElementById('hint').textContent =
+          'اگر برنامه باز نشد، این لینک را در فرم اتصال Dropy بچسبانید.';
+        document.getElementById('invalid').textContent =
+          'دعوت کامل نیست. از دستگاه دیگر لینک تازه بگیرید.';
+      }
+      const credential = new URLSearchParams(location.hash.slice(1)).get('pair') || '';
+      if (/^(?:[a-f0-9]{64}|\d{8})$/.test(credential)) {
+        const invitation = new URL('dropy://pair');
+        invitation.searchParams.set('origin', location.origin);
+        invitation.hash = new URLSearchParams({ pair: credential }).toString();
+        document.getElementById('open').href = invitation.href;
+        document.getElementById('open').hidden = false;
+        document.getElementById('fallback').hidden = false;
+        document.getElementById('invitation').value = invitation.href;
+      } else {
+        document.getElementById('invalid').hidden = false;
+      }
+    </script>
+  </body>
+</html>

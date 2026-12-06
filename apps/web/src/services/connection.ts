@@ -52,6 +52,9 @@ export function parsePairingTarget(input: string): PairingTarget {
     } else if (['http:', 'https:'].includes(url.protocol)) {
       const base = new URL(url);
       base.hash = '';
+      if (base.pathname === '/pair') {
+        base.pathname = '/';
+      }
       origin = localOrigin(base.href);
     } else {
       throw new Error('Use a Dropy invitation or an eight-digit pairing code.');
@@ -59,7 +62,9 @@ export function parsePairingTarget(input: string): PairingTarget {
     value = new URLSearchParams(url.hash.slice(1)).get('pair') ?? '';
   }
 
-  const credential = value.replace(/[\s-]/g, '');
+  const credential = value
+    .replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
+    .replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069-]/g, '');
   if (!/^(?:\d{8}|[a-f0-9]{64})$/.test(credential)) {
     throw new Error('Enter an eight-digit pairing code or a Dropy invitation link.');
   }
@@ -74,4 +79,8 @@ export function invitationUrl(origin: string, token: string, native: boolean): s
   url.searchParams.set('origin', localOrigin(origin));
   url.hash = new URLSearchParams({ pair: token }).toString();
   return url.href;
+}
+
+export function shareInvitationUrl(origin: string, token: string, native: boolean): string {
+  return native ? `${localOrigin(origin)}/pair#pair=${token}` : invitationUrl(origin, token, false);
 }
