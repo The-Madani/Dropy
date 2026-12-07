@@ -84,6 +84,7 @@ for (const jsonIpc of [false, true]) {
     result.code !== 0 ||
     report.startupPassed !== true ||
     report.nativeTransferPassed !== true ||
+    report.webview?.nativeTransfer?.persianTypography?.passed !== true ||
     report.webview?.nativeTransfer?.atomicExportVerified !== true ||
     report.webview?.nativeTransfer?.unselectedDestinationRejected !== true ||
     (jsonIpc && report.webview?.nativeTransfer?.jsonIpcFallback !== true)
@@ -92,5 +93,5 @@ for (const jsonIpc of [false, true]) {
   }
 }
 console.log(
-  'Native startup, TLS reconnection, private disk staging and the 2 MiB file round-trip passed with raw and Android-compatible JSON IPC. WebRTC availability is reported separately.',
+  'Native startup, Persian glyph rasterization, TLS reconnection, private disk staging and the 2 MiB file round-trip passed with raw and Android-compatible JSON IPC. WebRTC availability is reported separately.',
 );

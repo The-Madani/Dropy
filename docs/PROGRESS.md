@@ -1,5 +1,58 @@
 # Development progress
 
+## December 7, 2026 — Packaging the reviewed UX corrections
+
+After the initial no-build review, the owner authorized all packages and recording
+the changes in Git. Desktop and Android candidates must identify the same committed
+source revision and retain the existing Android debug and release signing identities.
+The candidate's verification reports record completed checks and package hashes.
+No Android phone is attached through ADB; physical Android validation remains open.
+
+## December 7, 2026 — Android interaction and desktop UX correction
+
+The owner reported Android zoom/accidental exit, hard-to-find approvals and sent
+files, and repeated controls. The first structural correction replaces the large
+send hero and duplicate history lists with a compact toolbar and one transfer
+activity list. Incoming requests lead on every view; accepting a file or message
+opens its destination. Devices sit beside desktop activity, while pairing details
+are shown in one dialog. Existing branding, Persian typography and transfer behavior
+remain. See [the UX review](UX_REVIEW.md) for decisions and acceptance boundaries.
+
+Android WebView zoom is disabled in source. Android Back closes overlays and returns
+to Transfers before asking to exit; desktop window close also asks. The confirmation
+defaults to staying in the app and warns about temporary received files and active
+transfers. Automated adapter/browser checks do not establish physical Android behavior.
+No new build or package was produced, following the owner's explicit instruction.
+
+All 65 web unit tests and 11 Chromium scenarios pass against the development server,
+including the 140 MiB checksum transfer, interruption/resume, decline, cancellation,
+approval from mobile Settings, metadata deduplication and simulated native back/exit.
+The standalone Tauri adapter tests verify Android listener ownership and desktop
+close prevention; the browser simulation does not establish Android runtime behavior.
+Responsive checks cover English/Persian, both themes and widths 320/360/390/768/1440,
+with no horizontal overflow or browser runtime errors. The visual inspector reports
+zero failures; the development-server warning is expected while builds are prohibited.
+
+## December 7, 2026 — Persian dots in the actual Linux WebView
+
+The owner's device-test screenshot exposed incorrect Persian dots in the `bf15feb`
+Linux candidate. The Estedad faces were loaded and the RTL/letter-spacing rules were
+active, so the previous font-loading checks did not detect the visible shaping failure.
+Native WebKit screenshots reproduced it. Estedad substitutes separate bodies and marks;
+in this renderer the body itself moved and dots overlapped it. Turning off `ccmp`, `mark`,
+or kerning did not provide a correct rendering.
+
+The shared Persian face is now static Vazirmatn (400/500/600/700), bundled locally with its
+OFL notice. Manrope, text, layout and transfer behavior are unchanged. A live comparison
+in the same native window showed correctly placed Persian dots with Vazirmatn, also
+confirmed by the owner. The native probe now rasterizes dotless/above-dot/below-dot forms
+at weights 400 and 600, checks that adding dots preserves the body, and requires visible
+dots. The negative control rejected Estedad (0.244 body overlap); Vazirmatn passed with
+1.0 overlap at both weights. A loaded font alone is no longer considered sufficient.
+
+The old candidate remains an immutable historical artifact. Updated package provenance
+and physical-device results must refer to the revision containing this correction.
+
 ## December 7, 2026 — Native export probe and build diagnostics
 
 The atomic-export probe now supplies its save picker through the receive-storage adapter,

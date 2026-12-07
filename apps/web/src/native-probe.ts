@@ -6,6 +6,7 @@ import { BaseDirectory, open, readDir, remove } from '@tauri-apps/plugin-fs';
 import { appCacheDir, join } from '@tauri-apps/api/path';
 import { invoke } from '@tauri-apps/api/core';
 import type { TransportEvents } from './services/transport';
+import { probePersianTypography } from './typography-probe';
 
 declare global {
   interface Window {
@@ -15,6 +16,7 @@ declare global {
 
 /** Included only in the opt-in probe build; the native probe explicitly starts it. */
 export async function runNativeTransportProbe(jsonIpc = false) {
+  const persianTypography = await probePersianTypography();
   const originalFetch = window.fetch;
   let fallbackTriggered = false;
   if (jsonIpc) {
@@ -236,6 +238,7 @@ export async function runNativeTransportProbe(jsonIpc = false) {
       }
       return {
         passed: true,
+        persianTypography,
         fileBytes: file.size,
         chunks,
         sha256: actual,

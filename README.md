@@ -104,7 +104,7 @@ use the internet; local transfers must not depend on it.
 The native connection path currently being built is deliberately explicit:
 
 1. Open Dropy on two devices on the same local network.
-2. One app hosts its embedded coordinator automatically. Find its address in **Connection guide**.
+2. One app hosts its embedded coordinator automatically. Find its address and pairing code in **Add device → My QR code**.
 3. On the other app, choose **Add device** and enter the host's address and pairing code,
    or scan its invitation inside Dropy. Optional **Find devices on this network** in Settings
    finds nearby hosts automatically.
@@ -261,7 +261,7 @@ file contents and live invitation tokens out of reports.
 <div align="center">
 
 **Dropy is free software.** Licensed under [GPL-3.0-only](LICENSE).<br />
-Dependencies and bundled Manrope/Estedad fonts keep their own licenses.
+Dependencies and bundled Manrope/Vazirmatn fonts keep their own licenses.
 
 <sub>Made for the space between your devices.</sub>
 

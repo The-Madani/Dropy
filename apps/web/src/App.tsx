@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -9,7 +10,6 @@ import {
 } from 'react';
 import {
   ArrowUpRight,
-  ArrowDownLeft,
   ArrowRight,
   Plus,
   Send,
@@ -28,7 +28,6 @@ import {
   ShieldCheck,
   Wifi,
   WifiOff,
-  Clock3,
   Settings2,
   CircleHelp,
   Menu,
@@ -44,17 +43,24 @@ import {
   Trash2,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { engine, formatBytes, type Transfer, type Settings } from './services/engine';
-import { isDesktop, type HistoryEntry } from './services/storage';
+import { engine, formatBytes, type Settings } from './services/engine';
+import { isDesktop } from './services/storage';
 import { Dialog } from './components/Dialog';
 import { MessageText } from './components/MessageText';
+import { TransferRow } from './components/TransferRow';
+import {
+  filterActivity,
+  isTransferActive,
+  transferActivity,
+  type ActivityFilter,
+} from './services/activity';
+import { exitNativeApp, observeNativeNavigation } from './services/navigation';
 import type { Device } from '../../../packages/protocol/src/index';
 import { invitationUrl, parsePairingTarget, shareInvitationUrl } from './services/connection';
-import { openWebLink } from './services/links';
 import fontLicenses from '../../../assets/brand/FONT_LICENSES.txt?raw';
 
-type View = 'transfers' | 'devices' | 'history' | 'settings';
-type Modal = 'pair' | 'send' | 'text' | 'scan' | 'help' | 'clear' | 'licenses' | null;
+type View = 'transfers' | 'devices' | 'settings';
+type Modal = 'pair' | 'send' | 'text' | 'scan' | 'help' | 'clear' | 'licenses' | 'exit' | null;
 function DeviceIcon({ kind, size = 22 }: { kind?: Device['kind']; size?: number }) {
   const Icon =
     kind === 'phone'
@@ -88,12 +94,14 @@ function App() {
   const [joinCode, setJoinCode] = useState('');
   const [joinHost, setJoinHost] = useState(state.settings.server);
   const [pairError, setPairError] = useState('');
+  const [pairMode, setPairMode] = useState<'join' | 'invite'>('join');
+  const [pairReturn, setPairReturn] = useState<'send' | 'text' | null>(null);
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState('');
   const [dragging, setDragging] = useState(false);
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<Settings>(state.settings);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<ActivityFilter>('all');
   const [search, setSearch] = useState('');
   const [clock, setClock] = useState(Date.now());
   const [cameraError, setCameraError] = useState('');
@@ -103,9 +111,14 @@ function App() {
     () => state.peers.filter((p) => p.state === 'connected'),
     [state.peers],
   );
-  const active = state.transfers.filter(
-    (f) => !['completed', 'cancelled', 'failed'].includes(f.status),
+  const active = state.transfers.filter(isTransferActive);
+  const offered = state.transfers.filter((file) => file.status === 'offered');
+  const activity = useMemo(
+    () =>
+      transferActivity({ transfers: state.transfers, texts: state.texts, history: state.history }),
+    [state.transfers, state.texts, state.history],
   );
+  const visibleActivity = filterActivity(activity, filter, search);
   const unread = state.texts.filter((m) => m.direction === 'receive' && m.status === 'received');
   const isOnline = state.status === 'online';
   const canTransfer = state.transport.available;
@@ -123,7 +136,6 @@ function App() {
   const pageTitle = {
     transfers: t('Transfer files', 'انتقال فایل'),
     devices: t('Your devices', 'دستگاه‌های شما'),
-    history: t('Transfer history', 'تاریخچهٔ انتقال'),
     settings: t('Settings', 'تنظیمات'),
   };
   let invitationOrigin = state.settings.server || location.origin;
@@ -165,6 +177,35 @@ function App() {
   useEffect(() => {
     engine.start();
   }, []);
+  const handleBack = useEffectEvent(() => {
+    if (modal) {
+      setModal(modal === 'scan' ? 'pair' : modal === 'pair' ? pairReturn : null);
+    } else if (menu) {
+      setMenu(false);
+    } else if (view !== 'transfers') {
+      navigate('transfers');
+    } else {
+      setModal('exit');
+    }
+  });
+  const handleClose = useEffectEvent(() => setModal('exit'));
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void observeNativeNavigation({ back: handleBack, close: handleClose })
+      .then((stop) => {
+        if (disposed) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      })
+      .catch(engine.reportError);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
   useEffect(() => {
     if (!isDesktop()) {
       return;
@@ -182,6 +223,7 @@ function App() {
         lastInvitation = url;
         setJoinHost(target.origin ?? '');
         setJoinCode(url);
+        setPairMode('join');
         setPairError('');
         setModal('pair');
       } catch (error) {
@@ -273,7 +315,7 @@ function App() {
             if (result && !cancelled) {
               control.stop();
               if (engine.join(result.getText())) {
-                setModal(null);
+                setModal(pairReturn);
               } else {
                 setCameraError(
                   t('This QR is not a valid Dropy invitation.', 'این QR دعوت معتبر Dropy نیست.'),
@@ -308,7 +350,7 @@ function App() {
       cancelled = true;
       controls?.stop();
     };
-  }, [modal, t]);
+  }, [modal, pairReturn, t]);
   async function copy(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -343,6 +385,8 @@ function App() {
     setJoinHost(state.settings.server);
     setJoinCode('');
     setPairError('');
+    setPairMode('join');
+    setPairReturn(null);
     setModal('pair');
   }
   const peerSelect = (
@@ -460,11 +504,11 @@ function App() {
             <Smartphone size={23} strokeWidth={1.3} />
           </span>
           <div>
-            <strong>{t('Good things come in pairs.', 'با یک دستگاه دیگر شروع کنید.')}</strong>
+            <strong>{t('No device connected', 'هنوز دستگاهی متصل نیست')}</strong>
             <p>
               {t(
-                'Open Dropy on your other device, then pair to get started.',
-                'Dropy را روی دستگاه دیگر باز کنید و اتصال را شروع کنید.',
+                'Add your other device to start sharing.',
+                'برای شروع، دستگاه دیگر را اضافه کنید.',
               )}
             </p>
           </div>
@@ -474,10 +518,6 @@ function App() {
   );
   const pairingPanel = (
     <>
-      <div className="panel-heading">
-        <h2>{t('A connection away', 'فقط یک اتصال فاصله')} </h2>
-        <QrCode size={18} className="muted" />
-      </div>
       <p className="panel-description">
         {canTransfer
           ? t(
@@ -555,58 +595,22 @@ function App() {
       )}
       <button
         className="button secondary full"
-        disabled={!isOnline || !canTransfer}
-        onClick={openPair}
+        disabled={!shareUrl}
+        onClick={() => copy(shareUrl, 'link')}
       >
-        <Link2 size={15} />
-        {t('Enter a pairing code', 'ورود کد اتصال')}
+        {copied === 'link' ? <Check size={16} /> : <Copy size={16} />}
+        {t('Copy invitation link', 'کپی لینک دعوت')}
       </button>
-      <p className="pairing-assurance">
-        <ShieldCheck size={13} />
-        {t('Connections need your approval.', 'هر اتصال با تأیید شما انجام می‌شود.')}
-      </p>
     </>
   );
-  function historyRows(entries: HistoryEntry[]) {
-    return entries.map((entry) => (
-      <div className="history-row" key={entry.id}>
-        <span className="history-direction">
-          {entry.direction === 'send' ? <ArrowUpRight size={18} /> : <ArrowDownLeft size={18} />}
-        </span>
-        <div className="file-identity">
-          <strong title={entry.name}>{entry.name}</strong>
-          <span>
-            {entry.direction === 'send' ? t('To', 'به') : t('From', 'از')} {entry.peer}
-          </span>
-        </div>
-        <span className="history-size">{formatBytes(entry.size)}</span>
-        <span className={`history-status ${entry.status}`}>
-          {entry.status === 'completed' ? <Check size={13} /> : <X size={13} />}
-          {entry.status === 'completed'
-            ? t('Completed', 'انجام شد')
-            : entry.status === 'cancelled'
-              ? t('Cancelled', 'لغو شد')
-              : t('Failed', 'ناموفق')}
-        </span>
-        <time dateTime={new Date(entry.date).toISOString()}>
-          {new Intl.DateTimeFormat(fa ? 'fa' : 'en', {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          }).format(entry.date)}
-        </time>
-      </div>
-    ));
-  }
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${dragging ? 'dragging' : ''}`}>
       <input
         ref={input}
         type="file"
         multiple
         className="visually-hidden"
-        aria-label="Choose files to send"
+        aria-label={t('Choose files to send', 'انتخاب فایل برای ارسال')}
         onChange={(e) => {
           pick(Array.from(e.target.files ?? []));
           e.target.value = '';
@@ -631,6 +635,7 @@ function App() {
         <nav aria-label={t('Main navigation', 'منوی اصلی')}>
           <button
             className={view === 'transfers' ? 'nav-item active' : 'nav-item'}
+            aria-current={view === 'transfers' ? 'page' : undefined}
             onClick={() => navigate('transfers')}
           >
             <ArrowUpRight size={18} />
@@ -639,22 +644,17 @@ function App() {
           </button>
           <button
             className={view === 'devices' ? 'nav-item active' : 'nav-item'}
+            aria-current={view === 'devices' ? 'page' : undefined}
             onClick={() => navigate('devices')}
           >
             <Laptop size={18} />
             {t('Devices', 'دستگاه‌ها')}
           </button>
-          <button
-            className={view === 'history' ? 'nav-item active' : 'nav-item'}
-            onClick={() => navigate('history')}
-          >
-            <Clock3 size={18} />
-            {t('History', 'تاریخچه')}
-          </button>
         </nav>
         <div className="sidebar-bottom">
           <button
             className={view === 'settings' ? 'nav-item active' : 'nav-item'}
+            aria-current={view === 'settings' ? 'page' : undefined}
             onClick={() => navigate('settings')}
           >
             <Settings2 size={18} />
@@ -695,7 +695,21 @@ function App() {
           onClick={() => setMenu(false)}
         />
       )}
-      <main className="main-content">
+      <main
+        className="main-content"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes('Files')) {
+            event.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+            setDragging(false);
+          }
+        }}
+        onDrop={drop}
+      >
         <div className="mobile-header">
           <span className="wordmark">
             <span className="brand-symbol" aria-hidden="true" />
@@ -718,20 +732,18 @@ function App() {
             <p>
               {view === 'transfers'
                 ? t(
-                    'From this device to your next. Nothing in between.',
-                    'از این دستگاه به دستگاه بعدی شما؛ مستقیم.',
+                    'Send, receive and find your files in one place.',
+                    'ارسال، دریافت و پیگیری فایل‌ها در یک جا.',
                   )
                 : view === 'devices'
                   ? t(
                       'Make a direct connection. You decide who gets in.',
                       'مستقیم متصل شوید؛ انتخاب دستگاه با شماست.',
                     )
-                  : view === 'history'
-                    ? t(
-                        'Your recent handoffs, kept on this device only.',
-                        'انتقال‌های اخیر، فقط روی همین دستگاه نگهداری می‌شوند.',
-                      )
-                    : t('Make Dropy feel like your own.', 'Dropy را مطابق سلیقهٔ خود تنظیم کنید.')}
+                  : t(
+                      'Device, appearance and connection preferences.',
+                      'تنظیم دستگاه، ظاهر و اتصال.',
+                    )}
             </p>
           </div>
           <button
@@ -777,196 +789,293 @@ function App() {
             </button>
           </div>
         )}
-        {state.requests.map((request) => (
-          <section className="request-banner" key={request.requestId} aria-live="polite">
-            <DeviceIcon kind={request.device.kind} />
-            <div className="grow">
-              <strong>
-                {request.device.name} {t('wants to connect', 'درخواست اتصال دارد')}
-              </strong>
-              <p>
-                {t(
-                  'Accept only if you recognize this device.',
-                  'فقط اگر این دستگاه را می‌شناسید تأیید کنید.',
-                )}
-              </p>
+        {(state.requests.length > 0 || unread.length > 0 || offered.length > 0) && (
+          <section className="attention-section" aria-labelledby="attention-heading">
+            <div className="section-heading">
+              <h2 id="attention-heading">{t('Waiting for you', 'منتظر پاسخ شما')}</h2>
+              {view !== 'transfers' && (
+                <button className="text-button" onClick={() => navigate('transfers')}>
+                  {t('Go to transfers', 'رفتن به انتقال‌ها')}
+                  <ArrowRight size={15} />
+                </button>
+              )}
             </div>
-            <button
-              className="button secondary"
-              onClick={() => engine.answer(request.requestId, false)}
-            >
-              {t('Decline', 'رد')}
-            </button>
-            <button
-              className="button primary"
-              onClick={() => engine.answer(request.requestId, true)}
-            >
-              {t('Accept', 'تأیید')}
-            </button>
-          </section>
-        ))}
-        {unread.map((message) => (
-          <section className="request-banner text-request" key={message.id}>
-            <MessageSquare size={22} />
-            <div className="grow">
-              <strong>
-                {t('Text from', 'پیام از')} {message.peerName}
-              </strong>
-              <p>{t('Accept to view this message.', 'برای مشاهدهٔ پیام تأیید کنید.')}</p>
-            </div>
-            <button className="button secondary" onClick={() => engine.acceptText(message.id)}>
-              {t('View message', 'مشاهدهٔ پیام')}
-            </button>
-          </section>
-        ))}
-        {view === 'transfers' && (
-          <>
-            <div className="transfer-layout">
-              <div className="transfer-primary">
-                <section
-                  className={`send-area ${dragging ? 'dragging' : ''}`}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                      setDragging(false);
-                    }
-                  }}
-                  onDrop={drop}
-                >
-                  <div className="send-illustration" aria-hidden="true">
-                    <div className="paper-sheet back">
-                      <FileText size={24} strokeWidth={1.2} />
-                    </div>
-                    <div className="paper-sheet front">
-                      <ArrowUpRight size={30} strokeWidth={1.3} />
-                    </div>
-                  </div>
-                  <h2>
-                    {dragging
-                      ? t('Drop them here.', 'فایل‌ها را اینجا رها کنید.')
-                      : t('Send something over.', 'چیزی بفرستید.')}
-                  </h2>
+            {state.requests.map((request) => (
+              <section className="request-banner" key={request.requestId} aria-live="polite">
+                <DeviceIcon kind={request.device.kind} />
+                <div className="grow">
+                  <strong>
+                    {request.device.name} {t('wants to connect', 'درخواست اتصال دارد')}
+                  </strong>
                   <p>
                     {t(
-                      'Drop your files here. We’ll keep it direct.',
-                      'فایل‌ها را اینجا رها کنید؛ مستقیم منتقل می‌شوند.',
+                      'Accept only if you recognize this device.',
+                      'فقط اگر این دستگاه را می‌شناسید تأیید کنید.',
                     )}
                   </p>
-                  <div className="send-actions">
-                    <button
-                      className="button primary"
-                      disabled={!canTransfer}
-                      aria-describedby={!canTransfer ? 'transport-compatibility' : undefined}
-                      onClick={() => input.current?.click()}
-                    >
-                      <Plus size={18} />
-                      {t('Send files', 'ارسال فایل')}
-                    </button>
-                    <button className="button secondary" disabled={!canTransfer} onClick={openPair}>
-                      <Download size={16} />
-                      {t('Receive files', 'دریافت فایل')}
-                    </button>
-                  </div>
-                  <button
-                    className="text-button send-text"
-                    disabled={!canTransfer}
-                    onClick={() => setModal('text')}
-                  >
-                    <Link2 size={14} />
-                    {t('Or send a text or link', 'یا ارسال متن و لینک')}
-                  </button>
-                </section>
-                <section className="panel devices-panel">
-                  <div className="panel-heading">
-                    <h2>
-                      {t('Devices', 'دستگاه‌ها')}
-                      {connected.length > 0 && (
-                        <span className="count-label">
-                          {connected.length} {t('connected', 'متصل')}
-                        </span>
-                      )}
-                    </h2>
-                    <button className="text-button" disabled={!canTransfer} onClick={openPair}>
-                      <Plus size={14} />
-                      {t('Add device', 'افزودن دستگاه')}
-                    </button>
-                  </div>
-                  {deviceRows}
-                </section>
-              </div>
-              <aside className="panel pairing-panel">{pairingPanel}</aside>
-            </div>
-            <section className="active-section">
-              <div className="section-heading">
-                <h2>
-                  {t('In transit', 'در حال انتقال')}
-                  {active.length > 0 && <span className="count-label">{active.length}</span>}
-                </h2>
-                <span>
-                  {active.length
-                    ? t('Keep both devices open', 'هر دو دستگاه را باز نگه دارید')
-                    : t('All clear', 'انتقال فعالی نیست')}
-                </span>
-              </div>
-              {!state.transfers.length ? (
-                <div className="empty-transfer">
-                  <span className="transit-icon">
-                    <ArrowUpRight size={17} />
-                    <ArrowDownLeft size={17} />
-                  </span>
-                  <div>
-                    <strong>{t('Nothing on the move. Yet.', 'هنوز انتقالی شروع نشده است.')}</strong>
-                    <span>
-                      {t(
-                        'Your transfers will appear here, in real time.',
-                        'وضعیت انتقال‌های شما اینجا نمایش داده می‌شود.',
-                      )}
-                    </span>
-                  </div>
                 </div>
-              ) : (
-                <div className="transfers-list">
-                  {state.transfers.map((transfer) => (
-                    <TransferRow key={transfer.id} transfer={transfer} fa={fa} />
-                  ))}
+                <button
+                  className="button secondary"
+                  onClick={() => engine.answer(request.requestId, false)}
+                >
+                  {t('Decline', 'رد')}
+                </button>
+                <button
+                  className="button primary"
+                  onClick={() => engine.answer(request.requestId, true)}
+                >
+                  {t('Accept', 'تأیید اتصال')}
+                </button>
+              </section>
+            ))}
+            {unread.map((message) => (
+              <section className="request-banner text-request" key={message.id}>
+                <MessageSquare size={22} />
+                <div className="grow">
+                  <strong>
+                    {t('Text from', 'پیام از')} {message.peerName}
+                  </strong>
+                  <p>{t('Accept to view this message.', 'برای مشاهدهٔ پیام تأیید کنید.')}</p>
                 </div>
-              )}
-            </section>
-            <section className="history-section">
-              <div className="section-heading">
-                <h2>{t('Recent history', 'تاریخچهٔ اخیر')}</h2>
-                <button className="text-button" onClick={() => navigate('history')}>
-                  {t('View all', 'مشاهدهٔ همه')}
-                  <ArrowRight size={14} />
+                <button
+                  className="button secondary"
+                  onClick={() => {
+                    engine.acceptText(message.id);
+                    setFilter('text');
+                    setSearch('');
+                    navigate('transfers');
+                  }}
+                >
+                  {t('View message', 'مشاهدهٔ پیام')}
+                </button>
+              </section>
+            ))}
+            {offered.map((file) => (
+              <TransferRow
+                key={file.id}
+                transfer={file}
+                fa={fa}
+                onAccept={() => {
+                  setFilter('receive');
+                  setSearch('');
+                  navigate('transfers');
+                }}
+              />
+            ))}
+          </section>
+        )}
+        {view === 'transfers' && (
+          <>
+            <section className="send-toolbar" aria-label={t('Send content', 'ارسال محتوا')}>
+              <div className="send-actions">
+                <button
+                  className="button primary"
+                  disabled={!canTransfer}
+                  aria-describedby={!canTransfer ? 'transport-compatibility' : undefined}
+                  onClick={() => input.current?.click()}
+                >
+                  <Plus size={18} />
+                  {t('Send files', 'ارسال فایل')}
+                </button>
+                <button
+                  className="button secondary"
+                  disabled={!canTransfer}
+                  onClick={() => setModal('text')}
+                >
+                  <MessageSquare size={17} />
+                  {t('Text or link', 'متن یا لینک')}
                 </button>
               </div>
-              {state.history.length ? (
-                <div className="history-list">{historyRows(state.history.slice(0, 3))}</div>
-              ) : (
-                <div className="history-empty">
-                  <Clock3 size={17} />
-                  <span>
-                    {t(
-                      'A clean slate. Your completed and cancelled transfers will live here.',
-                      'تاریخچه خالی است. انتقال‌های انجام‌شده و لغوشده اینجا ثبت می‌شوند.',
-                    )}
-                  </span>
-                </div>
-              )}
+              <span className="drop-hint">
+                {t('You can also drop files here', 'فایل‌ها را می‌توانید اینجا رها کنید')}
+              </span>
             </section>
+            {files.length > 0 && modal !== 'send' && (
+              <button className="selection-notice" onClick={() => setModal('send')}>
+                <FolderOpen size={18} />
+                <span>
+                  {files.length} {t('files ready to send', 'فایل آمادهٔ ارسال')}
+                </span>
+                <span>
+                  {t('Continue', 'ادامه')} <ArrowRight size={16} />
+                </span>
+              </button>
+            )}
+            <div className="transfer-workspace">
+              <section className="activity-panel" aria-labelledby="activity-heading">
+                <div className="section-heading activity-heading">
+                  <h2 id="activity-heading">{t('Your transfers', 'انتقال‌های شما')}</h2>
+                  {active.length > 0 && (
+                    <span>{t('Keep both apps open', 'هر دو برنامه را باز نگه دارید')}</span>
+                  )}
+                </div>
+                <div
+                  className="activity-filters"
+                  role="group"
+                  aria-label={t('Filter transfers', 'فیلتر انتقال‌ها')}
+                >
+                  {(['all', 'send', 'receive', 'text'] as const).map((value) => (
+                    <button
+                      key={value}
+                      className={filter === value ? 'selected' : ''}
+                      aria-pressed={filter === value}
+                      onClick={() => setFilter(value)}
+                    >
+                      {value === 'all'
+                        ? t('All', 'همه')
+                        : value === 'send'
+                          ? t('Sent', 'ارسالی')
+                          : value === 'receive'
+                            ? t('Received', 'دریافتی')
+                            : t('Texts & links', 'متن و لینک')}
+                    </button>
+                  ))}
+                </div>
+                {activity.length > 0 && (
+                  <div className="activity-tools">
+                    <label className="search-field">
+                      <span className="visually-hidden">
+                        {t('Find a transfer', 'جست‌وجوی انتقال')}
+                      </span>
+                      <input
+                        placeholder={t('Search files or devices', 'جست‌وجوی فایل یا دستگاه')}
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      className="icon-button"
+                      disabled={!state.history.length}
+                      onClick={() => setModal('clear')}
+                      aria-label={t('Clear history', 'پاک‌کردن تاریخچه')}
+                      title={t('Clear history', 'پاک‌کردن تاریخچه')}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                )}
+                <div className="transfers-list">
+                  {visibleActivity.map((item) =>
+                    item.kind === 'file' ? (
+                      <TransferRow
+                        key={item.id}
+                        transfer={item.transfer}
+                        historical={item.historical}
+                        fa={fa}
+                      />
+                    ) : item.kind === 'text' ? (
+                      <article className="message" key={item.id}>
+                        <div className="message-heading">
+                          <span className="message-source">
+                            {item.message.direction === 'send' ? t('To', 'به') : t('From', 'از')}{' '}
+                            {item.message.peerName}
+                          </span>
+                          <button
+                            className="text-button"
+                            onClick={() => copy(item.message.text, item.id)}
+                          >
+                            {copied === item.id ? <Check size={14} /> : <Copy size={14} />}
+                            {copied === item.id ? t('Copied', 'کپی شد') : t('Copy', 'کپی')}
+                          </button>
+                        </div>
+                        <MessageText text={item.message.text} />
+                        <span className="message-source">
+                          {item.message.status === 'pending'
+                            ? t('Waiting for the recipient to view', 'منتظر مشاهدهٔ گیرنده')
+                            : item.message.direction === 'send'
+                              ? t('Sent · viewed', 'ارسال و مشاهده شد')
+                              : t('Received', 'دریافت شد')}
+                        </span>
+                      </article>
+                    ) : (
+                      <article className="message past-message" key={item.id}>
+                        <MessageSquare size={18} />
+                        <div>
+                          <strong>{t('Text or link', 'متن یا لینک')}</strong>
+                          <p className="message-source">
+                            {item.record.direction === 'send' ? t('To', 'به') : t('From', 'از')}{' '}
+                            {item.record.peer}
+                          </p>
+                          <span className="message-source">
+                            {t(
+                              'Content was kept only in the previous session.',
+                              'محتوا فقط در نشست قبلی نگهداری می‌شد.',
+                            )}
+                          </span>
+                        </div>
+                      </article>
+                    ),
+                  )}
+                </div>
+                {!visibleActivity.length && (
+                  <div className="activity-empty">
+                    {activity.length ? (
+                      <>
+                        <h3>{t('No matching transfers', 'انتقالی پیدا نشد')}</h3>
+                        <p>
+                          {t('Try another filter or search.', 'فیلتر یا جست‌وجو را تغییر دهید.')}
+                        </p>
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            setSearch('');
+                            setFilter('all');
+                          }}
+                        >
+                          {t('Show all transfers', 'نمایش همهٔ انتقال‌ها')}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUpRight size={28} strokeWidth={1.4} />
+                        <h3>
+                          {t('Your files will appear here', 'فایل‌های شما اینجا دیده می‌شوند')}
+                        </h3>
+                        <p>
+                          {connected.length
+                            ? t(
+                                'Choose a file to send. Incoming requests appear above.',
+                                'فایلی برای ارسال انتخاب کنید. درخواست‌های دریافتی در بالا نمایش داده می‌شوند.',
+                              )
+                            : t(
+                                'Connect your other device, then send a file in either direction.',
+                                'دستگاه دیگر را متصل کنید؛ سپس از هر طرف فایل بفرستید.',
+                              )}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </section>
+              <aside className="devices-rail" aria-labelledby="devices-heading">
+                <div className="section-heading">
+                  <h2 id="devices-heading">{t('Devices', 'دستگاه‌ها')}</h2>
+                  <button className="text-button" disabled={!canTransfer} onClick={openPair}>
+                    <Plus size={15} />
+                    {t('Add device', 'افزودن دستگاه')}
+                  </button>
+                </div>
+                {deviceRows}
+                {!connected.length && (
+                  <p className="rail-help">
+                    {t(
+                      'Open Dropy on both devices on the same Wi-Fi or hotspot.',
+                      'Dropy را روی دو دستگاه متصل به یک وای‌فای یا هات‌اسپات باز کنید.',
+                    )}
+                  </p>
+                )}
+              </aside>
+            </div>
           </>
         )}
         {view === 'devices' && (
-          <div className="transfer-layout">
+          <div className="devices-view">
             <section className="panel devices-panel">
               <div className="panel-heading">
                 <h2>{t('Nearby & connected', 'دستگاه‌های در دسترس و متصل')}</h2>
-                <button className="text-button" onClick={() => setModal('scan')}>
-                  <ScanLine size={16} />
-                  {t('Scan QR', 'اسکن QR')}
+                <button className="button secondary" disabled={!canTransfer} onClick={openPair}>
+                  <Plus size={16} />
+                  {t('Add device', 'افزودن دستگاه')}
                 </button>
               </div>
               {deviceRows}
@@ -988,74 +1097,7 @@ function App() {
                 </p>
               </div>
             </section>
-            <aside className="panel pairing-panel">{pairingPanel}</aside>
           </div>
-        )}
-        {view === 'history' && (
-          <section className="panel full-history">
-            <div className="history-toolbar">
-              <div className="segments">
-                {['all', 'send', 'receive'].map((f) => (
-                  <button
-                    key={f}
-                    className={filter === f ? 'selected' : ''}
-                    onClick={() => setFilter(f)}
-                  >
-                    {f === 'all'
-                      ? t('All transfers', 'همه')
-                      : f === 'send'
-                        ? t('Sent', 'ارسالی')
-                        : t('Received', 'دریافتی')}
-                  </button>
-                ))}
-              </div>
-              <button
-                className="text-button"
-                disabled={!state.history.length}
-                onClick={() => setModal('clear')}
-              >
-                <Trash2 size={14} />
-                {t('Clear history', 'پاک‌کردن تاریخچه')}
-              </button>
-            </div>
-            <label className="field search-field">
-              {t('Find a transfer', 'جست‌وجوی انتقال')}
-              <input
-                placeholder={t('Search by file or device name', 'نام فایل یا دستگاه')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-            {historyRows(
-              state.history.filter(
-                (e) =>
-                  (filter === 'all' || e.direction === filter) &&
-                  `${e.name} ${e.peer}`.toLowerCase().includes(search.toLowerCase()),
-              ),
-            )}
-            {!state.history.length && (
-              <div className="large-empty">
-                <Clock3 size={32} strokeWidth={1.2} />
-                <h2>{t('Your story starts with a file.', 'تاریخچه با یک فایل شروع می‌شود.')}</h2>
-                <p>
-                  {t(
-                    'No transfers yet. Send something to your other device.',
-                    'هنوز انتقالی ثبت نشده است. فایلی به دستگاه دیگر بفرستید.',
-                  )}
-                </p>
-                <button
-                  className="button primary"
-                  onClick={() => {
-                    navigate('transfers');
-                    input.current?.click();
-                  }}
-                >
-                  {t('Send files', 'ارسال فایل')}
-                  <ArrowUpRight size={16} />
-                </button>
-              </div>
-            )}
-          </section>
         )}
         {view === 'settings' && (
           <form
@@ -1193,177 +1235,135 @@ function App() {
             </div>
           </form>
         )}
-        {state.texts.some((m) => m.direction === 'send' || m.status === 'delivered') &&
-          view === 'transfers' && (
-            <section className="messages-section">
-              <div className="section-heading">
-                <h2>{t('Texts & links', 'متن و لینک')}</h2>
-                <button className="text-button" onClick={() => setModal('text')}>
-                  <Plus size={14} />
-                  {t('New message', 'پیام جدید')}
-                </button>
-              </div>
-              {state.texts
-                .filter((m) => m.direction === 'send' || m.status === 'delivered')
-                .map((message) => (
-                  <div className="message" key={message.id}>
-                    <span className="message-source">
-                      {message.direction === 'send' ? t('To', 'به') : t('From', 'از')}{' '}
-                      {message.peerName}
-                    </span>
-                    <MessageText text={message.text} />
-                    {message.status === 'pending' && (
-                      <span className="message-source">
-                        {t(
-                          'Waiting for the recipient to view this message',
-                          'منتظر تأیید و مشاهدهٔ گیرنده',
-                        )}
-                      </span>
-                    )}
-                    <button className="text-button" onClick={() => copy(message.text, message.id)}>
-                      {copied === message.id ? <Check size={14} /> : <Copy size={14} />}
-                      {t('Copy', 'کپی')}
-                    </button>
-                  </div>
-                ))}
-            </section>
-          )}
-        <footer className="page-footer">
-          <span>
-            <ShieldCheck size={14} />
-            {t('Direct. Encrypted. Yours.', 'مستقیم. رمزنگاری‌شده. متعلق به شما.')}
-          </span>
-          <span>
-            {t('No account. No cloud file storage.', 'بدون حساب کاربری؛ بدون ذخیرهٔ ابری فایل.')}
-          </span>
-        </footer>
+        {dragging && (
+          <div className="drop-overlay" aria-live="polite">
+            <Download size={28} />
+            {t('Drop files to send', 'فایل‌ها را برای ارسال رها کنید')}
+          </div>
+        )}
       </main>
       {modal === 'pair' && (
-        <Dialog title={t('Connect a device', 'اتصال دستگاه')} onClose={() => setModal(null)}>
-          <p className="dialog-description">
-            {t(
-              isDesktop()
-                ? 'Scan a QR, paste an invitation link, or enter the other device’s address and code below.'
-                : 'Open Dropy on both devices on the same network. Enter the code shown on the other device.',
-              isDesktop()
-                ? 'QR را اسکن کنید، لینک دعوت را بچسبانید، یا آدرس و کد دستگاه دیگر را اینجا وارد کنید.'
-                : 'Dropy را روی هر دو دستگاه در یک شبکه باز کنید و کد دستگاه دیگر را وارد کنید.',
-            )}
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (isDesktop() && !joinCode.includes('://') && !joinHost.trim()) {
-                setPairError(
-                  t(
-                    'Enter the other device’s address too. A short code alone cannot find another app on the network.',
-                    'آدرس دستگاه دیگر را هم وارد کنید. کد کوتاه به‌تنهایی نمی‌تواند برنامهٔ دیگر را در شبکه پیدا کند.',
-                  ),
-                );
-                return;
-              }
-              if (engine.join(joinCode, joinHost)) {
-                setModal(null);
-              } else {
-                setPairError(
-                  t(
-                    'Check the address and invitation, then try again.',
-                    'آدرس و کد یا لینک دعوت را بررسی و دوباره امتحان کنید.',
-                  ),
-                );
-              }
-            }}
+        <Dialog title={t('Connect a device', 'اتصال دستگاه')} onClose={() => setModal(pairReturn)}>
+          <div
+            className="segments pairing-tabs"
+            role="group"
+            aria-label={t('Connection method', 'روش اتصال')}
           >
-            {isDesktop() && !joinCode.includes('://') && (
-              <label className="field">
-                {t('Other device address', 'آدرس دستگاه دیگر')}
-                <input
-                  type="url"
-                  dir="ltr"
-                  placeholder="http://192.168.1.20:41234"
-                  value={joinHost}
-                  onChange={(e) => {
-                    setJoinHost(e.target.value);
-                    setPairError('');
-                  }}
-                  aria-describedby="pair-address-help"
-                />
-                <small id="pair-address-help">
-                  {t(
-                    'Shown next to the QR on the other device. Both devices must be on the same network.',
-                    'کنار QR دستگاه دیگر نمایش داده می‌شود. هر دو دستگاه باید به یک شبکه وصل باشند.',
-                  )}
-                </small>
-              </label>
-            )}
-            <label className="field">
-              {t('Pairing code or invitation link', 'کد اتصال یا لینک دعوت')}
-              <input
-                autoFocus
-                dir="ltr"
-                placeholder="1234 5678"
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value)}
-                maxLength={512}
-                required
-              />
-            </label>
-            {pairError && (
-              <p className="pair-error" role="alert">
-                {pairError}
-              </p>
-            )}
-            <div className="dialog-actions">
-              <button type="button" className="button secondary" onClick={() => setModal('scan')}>
-                <ScanLine size={16} />
-                {t('Scan QR', 'اسکن QR')}
-              </button>
-              <button className="button primary" disabled={!canTransfer || !joinCode.trim()}>
-                {t('Connect', 'اتصال')}
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </form>
-          <div className="share-invitation">
-            <span>{t('Invite your other device instead', 'یا دستگاه دیگر را دعوت کنید')}</span>
-            {qr && <img src={qr} width="150" height="150" alt="Pairing invitation QR" />}
-            <strong dir="ltr">{state.invite?.code}</strong>
             <button
-              className="text-button"
-              disabled={!shareUrl}
-              onClick={() => copy(shareUrl, 'link')}
+              className={pairMode === 'join' ? 'selected' : ''}
+              aria-pressed={pairMode === 'join'}
+              onClick={() => setPairMode('join')}
             >
-              {copied === 'link' ? <Check size={14} /> : <Copy size={14} />}
-              {t('Copy invitation link', 'کپی لینک دعوت')}
+              {t('Enter a code', 'ورود کد')}
             </button>
-            {shareUrl && (
-              <a
-                className="invitation-link"
-                href={shareUrl}
-                target="_blank"
-                rel="noreferrer"
-                dir="ltr"
-                onClick={(event) => {
-                  if (isDesktop()) {
-                    event.preventDefault();
-                    void openWebLink(shareUrl).catch(engine.reportError);
+            <button
+              className={pairMode === 'invite' ? 'selected' : ''}
+              aria-pressed={pairMode === 'invite'}
+              onClick={() => setPairMode('invite')}
+            >
+              <QrCode size={16} />
+              {t('My QR code', 'QR این دستگاه')}
+            </button>
+          </div>
+          {pairMode === 'invite' ? (
+            <div className="pairing-panel">{pairingPanel}</div>
+          ) : (
+            <>
+              <p className="dialog-description">
+                {t(
+                  isDesktop()
+                    ? 'Scan a QR, paste an invitation link, or enter the other device’s address and code below.'
+                    : 'Open Dropy on both devices on the same network. Enter the code shown on the other device.',
+                  isDesktop()
+                    ? 'QR را اسکن کنید، لینک دعوت را بچسبانید، یا آدرس و کد دستگاه دیگر را اینجا وارد کنید.'
+                    : 'Dropy را روی هر دو دستگاه در یک شبکه باز کنید و کد دستگاه دیگر را وارد کنید.',
+                )}
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (isDesktop() && !joinCode.includes('://') && !joinHost.trim()) {
+                    setPairError(
+                      t(
+                        'Enter the other device’s address too. A short code alone cannot find another app on the network.',
+                        'آدرس دستگاه دیگر را هم وارد کنید. کد کوتاه به‌تنهایی نمی‌تواند برنامهٔ دیگر را در شبکه پیدا کند.',
+                      ),
+                    );
+                    return;
+                  }
+                  if (engine.join(joinCode, joinHost)) {
+                    setModal(pairReturn);
+                  } else {
+                    setPairError(
+                      t(
+                        'Check the address and invitation, then try again.',
+                        'آدرس و کد یا لینک دعوت را بررسی و دوباره امتحان کنید.',
+                      ),
+                    );
                   }
                 }}
               >
-                {shareUrl}
-              </a>
-            )}
-            <small>
-              {t(
-                'Open this invitation on the other device with Dropy installed, or paste it into its pairing form.',
-                'این دعوت را در دستگاه دیگر که Dropy روی آن نصب است باز کنید، یا در فرم اتصال آن بچسبانید.',
-              )}
-            </small>
-          </div>
+                {isDesktop() && !joinCode.includes('://') && (
+                  <label className="field">
+                    {t('Other device address', 'آدرس دستگاه دیگر')}
+                    <input
+                      type="url"
+                      dir="ltr"
+                      placeholder="http://192.168.1.20:41234"
+                      value={joinHost}
+                      onChange={(e) => {
+                        setJoinHost(e.target.value);
+                        setPairError('');
+                      }}
+                      aria-describedby="pair-address-help"
+                    />
+                    <small id="pair-address-help">
+                      {t(
+                        'Shown next to the QR on the other device. Both devices must be on the same network.',
+                        'کنار QR دستگاه دیگر نمایش داده می‌شود. هر دو دستگاه باید به یک شبکه وصل باشند.',
+                      )}
+                    </small>
+                  </label>
+                )}
+                <label className="field">
+                  {t('Pairing code or invitation link', 'کد اتصال یا لینک دعوت')}
+                  <input
+                    autoFocus
+                    data-autofocus
+                    dir="ltr"
+                    placeholder="1234 5678"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    maxLength={512}
+                    required
+                  />
+                </label>
+                {pairError && (
+                  <p className="pair-error" role="alert">
+                    {pairError}
+                  </p>
+                )}
+                <div className="dialog-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setModal('scan')}
+                  >
+                    <ScanLine size={16} />
+                    {t('Scan QR', 'اسکن QR')}
+                  </button>
+                  <button className="button primary" disabled={!canTransfer || !joinCode.trim()}>
+                    {t('Connect', 'اتصال')}
+                    <ArrowRight size={16} />
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
         </Dialog>
       )}
       {modal === 'send' && (
-        <Dialog title={t('Ready for a handoff?', 'آمادهٔ ارسال؟')} onClose={() => setModal(null)}>
+        <Dialog title={t('Send files', 'ارسال فایل')} onClose={() => setModal(null)}>
           {peerSelect}
           {!connected.length && (
             <p className="info-note">
@@ -1383,7 +1383,7 @@ function App() {
                 </div>
                 <button
                   className="icon-button"
-                  aria-label={`Remove ${file.name}`}
+                  aria-label={`${t('Remove', 'حذف')} ${file.name}`}
                   onClick={() => setFiles(files.filter((_, index) => index !== i))}
                 >
                   <X size={16} />
@@ -1402,14 +1402,17 @@ function App() {
             </span>
           </div>
           <div className="dialog-actions">
-            <button
-              className="button secondary"
-              onClick={() => {
-                setModal('pair');
-              }}
-            >
-              {t('Connect a device', 'اتصال دستگاه')}
-            </button>
+            {!connected.length && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  openPair();
+                  setPairReturn('send');
+                }}
+              >
+                {t('Connect a device', 'اتصال دستگاه')}
+              </button>
+            )}
             <button
               className="button primary"
               disabled={!selectedPeer || !files.length}
@@ -1419,6 +1422,8 @@ function App() {
                 }
                 setFiles([]);
                 setModal(null);
+                setFilter('all');
+                setSearch('');
                 navigate('transfers');
               }}
             >
@@ -1435,6 +1440,7 @@ function App() {
             {t('Your message', 'پیام شما')}
             <textarea
               autoFocus
+              data-autofocus
               value={text}
               dir="auto"
               rows={5}
@@ -1450,9 +1456,17 @@ function App() {
             )}
           </p>
           <div className="dialog-actions">
-            <button className="button secondary" onClick={() => setModal('pair')}>
-              {t('Connect a device', 'اتصال دستگاه')}
-            </button>
+            {!connected.length && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  openPair();
+                  setPairReturn('text');
+                }}
+              >
+                {t('Connect a device', 'اتصال دستگاه')}
+              </button>
+            )}
             <button
               className="button primary"
               disabled={!selectedPeer || !text.trim()}
@@ -1462,6 +1476,9 @@ function App() {
                 }
                 setText('');
                 setModal(null);
+                setFilter('text');
+                setSearch('');
+                navigate('transfers');
               }}
             >
               <Send size={16} />
@@ -1471,7 +1488,7 @@ function App() {
         </Dialog>
       )}
       {modal === 'scan' && (
-        <Dialog title={t('Scan a Dropy QR code', 'اسکن کد QR')} onClose={() => setModal(null)}>
+        <Dialog title={t('Scan a Dropy QR code', 'اسکن کد QR')} onClose={() => setModal('pair')}>
           {cameraError ? (
             <div role="alert" className="camera-error">
               <ScanLine size={32} />
@@ -1572,8 +1589,8 @@ function App() {
         >
           <p className="dialog-description">
             {t(
-              'This removes transfer records from this device. It does not delete your saved files.',
-              'سوابق از همین دستگاه پاک می‌شوند؛ فایل‌های ذخیره‌شده حذف نمی‌شوند.',
+              'This removes saved records. Files and transfers from the current session stay available until you close the app.',
+              'سوابق ذخیره‌شده پاک می‌شوند. فایل‌ها و انتقال‌های نشست فعلی تا بستن برنامه در دسترس می‌مانند.',
             )}
           </p>
           <div className="dialog-actions">
@@ -1603,120 +1620,38 @@ function App() {
           </div>
         </Dialog>
       )}
-      {files.length > 0 && modal !== 'send' && (
-        <button className="pending-selection button primary" onClick={() => setModal('send')}>
-          <FolderOpen size={17} />
-          {files.length} {t('files ready to send', 'فایل آمادهٔ ارسال')}
-          <ArrowUpRight size={16} />
-        </button>
+      {modal === 'exit' && (
+        <Dialog title={t('Exit Dropy?', 'از Dropy خارج شوید؟')} onClose={() => setModal(null)}>
+          <p className="dialog-description">
+            {active.length || state.transfers.some((file) => file.url)
+              ? t(
+                  'Transfers will stop. Temporary received files and the ability to resume are lost when the app closes. Saved files stay on your device.',
+                  'انتقال‌ها متوقف می‌شوند و فایل‌های موقت دریافتی و امکان ادامهٔ انتقال از دست می‌روند. فایل‌های ذخیره‌شده روی دستگاه می‌مانند.',
+                )
+              : t(
+                  'Connections will close. You can open Dropy again whenever you need it.',
+                  'اتصال‌ها بسته می‌شوند. هر زمان نیاز داشتید می‌توانید Dropy را دوباره باز کنید.',
+                )}
+          </p>
+          <div className="dialog-actions">
+            <button className="button secondary" data-autofocus onClick={() => setModal(null)}>
+              {t('Stay in Dropy', 'ماندن در برنامه')}
+            </button>
+            <button
+              className="button danger"
+              onClick={() => {
+                void exitNativeApp().catch(engine.reportError);
+              }}
+            >
+              {t('Exit', 'خروج')}
+            </button>
+          </div>
+        </Dialog>
       )}
     </div>
   );
 }
 
-function TransferRow({ transfer: f, fa }: { transfer: Transfer; fa: boolean }) {
-  const t = (en: string, فارسی: string) => (fa ? فارسی : en);
-  const done = ['completed', 'cancelled', 'failed'].includes(f.status);
-  const percent = f.size
-    ? Math.floor((f.bytes / f.size) * 100)
-    : f.status === 'completed'
-      ? 100
-      : 0;
-  const labels: Record<string, string> = {
-    offered: t('Wants to send you a file', 'درخواست ارسال فایل'),
-    waiting: t('Waiting for approval', 'منتظر تأیید'),
-    receiving: t('Receiving', 'دریافت'),
-    sending: t('Sending', 'ارسال'),
-    paused: t('Paused · connection interrupted', 'متوقف · ارتباط قطع شده'),
-    verifying: t('Verifying & finalizing', 'بررسی صحت و ذخیره'),
-    completed:
-      f.direction === 'receive' && f.url
-        ? t('Received · save your file', 'دریافت شد · فایل را ذخیره کنید')
-        : t('Completed', 'انجام شد'),
-    cancelled: t('Cancelled', 'لغو شد'),
-    failed: t('Failed', 'ناموفق'),
-  };
-  return (
-    <article className={`transfer-row ${f.status}`}>
-      <span className="file-glyph">
-        <FileIcon name={f.name} />
-      </span>
-      <div className="transfer-details">
-        <div className="transfer-top">
-          <strong title={f.name}>{f.name}</strong>
-          <span>{formatBytes(f.size)}</span>
-        </div>
-        <div className="transfer-meta">
-          <span>
-            {f.direction === 'send' ? t('To', 'به') : t('From', 'از')} {f.peerName}
-          </span>
-          <span>{labels[f.status]}</span>
-        </div>
-        {!done && f.status !== 'offered' && (
-          <>
-            <progress max={f.size || 1} value={f.bytes} aria-label={`${f.name} progress`} />
-            <div className="transfer-stats">
-              <span>
-                {formatBytes(f.bytes)} {t('of', 'از')} {formatBytes(f.size)} · {percent}%
-              </span>
-              <span>{f.speed ? `${formatBytes(f.speed)}/s` : '—'}</span>
-            </div>
-          </>
-        )}
-        {f.error && <span className="transfer-error">{f.error}</span>}
-      </div>
-      <div className="transfer-actions">
-        {f.status === 'offered' && (
-          <>
-            <button className="button small primary" onClick={() => engine.acceptFile(f.id)}>
-              {t('Accept', 'تأیید')}
-            </button>
-            <button
-              className="icon-button"
-              aria-label={`Decline ${f.name}`}
-              onClick={() => engine.cancel(f.id, 'File declined.')}
-            >
-              <X size={17} />
-            </button>
-          </>
-        )}
-        {f.status === 'paused' && (
-          <button
-            className="icon-button"
-            onClick={() => engine.reconnectPeer(f.peerId)}
-            aria-label={`Resume ${f.name}`}
-          >
-            <RefreshCw size={17} />
-          </button>
-        )}
-        {!done && f.status !== 'offered' && (
-          <button
-            className="icon-button"
-            aria-label={`Cancel ${f.name}`}
-            onClick={() => engine.cancel(f.id)}
-          >
-            <X size={17} />
-          </button>
-        )}
-        {f.url && (
-          <a className="button small secondary" href={f.url} download={f.name}>
-            <Download size={14} />
-            {t('Save file', 'ذخیرهٔ فایل')}
-          </a>
-        )}
-        {done && (
-          <button
-            className="icon-button"
-            aria-label={`Dismiss ${f.name}`}
-            onClick={() => engine.dismissTransfer(f.id).catch(engine.reportError)}
-          >
-            <X size={16} />
-          </button>
-        )}
-      </div>
-    </article>
-  );
-}
 function SettingsSection({
   title,
   description,

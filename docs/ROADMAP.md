@@ -49,7 +49,7 @@ Linux, Windows and macOS; runtime validation remains. Windows validation will
 use the owner's real Windows machine when a package is ready; do not install Wine/emulators.
 
 **Brand assets:** the approved logo has a clean SVG redraw, light/dark variants and generated
-desktop/Android icon assets. The shared interface bundles Manrope for Latin text and Estedad
+desktop/Android icon assets. The shared interface bundles Manrope for Latin text and Vazirmatn
 for Persian text locally. Both themes and languages were checked at desktop and mobile widths.
 
 ## Checkpoint 2 — Connection that feels local

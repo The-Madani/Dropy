@@ -11,6 +11,11 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    // This is an app surface. Keep the layout stable under pinch and double-tap,
+    // while retaining Android's system text scaling and accessibility magnifier.
+    webView.settings.setSupportZoom(false)
+    webView.settings.builtInZoomControls = false
+    webView.settings.displayZoomControls = false
     // Inset the WebView itself, including fixed drawers and HTML dialogs. Using only
     // CSS padding leaves these overlays underneath system bars on Android WebView.
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, windowInsets ->

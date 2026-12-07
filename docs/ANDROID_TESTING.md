@@ -2,6 +2,10 @@
 
 This checklist is for the development preview. An Android build passing compilation does
 not establish that file providers, permissions or transfers work on a physical phone.
+The latest source has the revised workspace and exit confirmation described in the
+[UX review](UX_REVIEW.md). The owner has authorized rebuilding all packages after
+the initial review. Match the source revision in each verification report before
+testing; the older `bf15feb` packages predate these corrections.
 The compatibility target is Android 7 (API 24) through the latest Android release, with no
 maximum SDK restriction. Android 12 (API 31/32) is the first physical-phone test target.
 The installation floor is not a claim that every version has been validated. A newer
@@ -78,11 +82,11 @@ installation from that file manager/browser, allow that source for the installat
 
 ## Pair without a camera
 
-1. Open the Linux app. Open **Connection guide** and copy its LAN address (for example
+1. Open the Linux app. Open **Add device → My QR code** and copy its LAN address (for example
    `http://192.168.1.20:41234`) and its eight-digit pairing code. Use the address actually
    shown by the app; its port can change after a restart. Do not use `127.0.0.1` or a
    container interface address on the phone.
-2. Open Dropy on Android and tap **Add device** or **Receive files**. In the connection
+2. Open Dropy on Android and tap **Add device → Enter a code**. In the connection
    dialog, enter the Linux address and code, or paste the invitation link. A short code
    alone cannot discover another app. Grant local network access if Android requests it.
 3. Accept the device request on Linux and compare the six-digit security codes on both
