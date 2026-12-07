@@ -14,7 +14,7 @@ pub enum DeviceKind {
     Tablet,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Device {
     pub id: Uuid,
     pub name: String,

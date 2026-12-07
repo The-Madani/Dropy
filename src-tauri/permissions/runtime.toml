@@ -1,9 +1,14 @@
 [[permission]]
 identifier = "allow-local-runtime"
 description = "Read the connection address of this app's embedded local service."
-commands.allow = ["local_runtime"]
+commands.allow = ["local_runtime", "native_signal_connect", "native_signal_poll", "native_signal_send", "native_signal_close"]
 
 [[permission]]
 identifier = "allow-native-peer"
 description = "Open approved direct local TLS peers and stream bounded binary frames in the local window."
 commands.allow = ["native_peer_create", "native_peer_signal", "native_peer_poll", "native_peer_send", "native_peer_close"]
+
+[[permission]]
+identifier = "allow-native-export"
+description = "Atomically save verified app-cache files to destinations granted by the local save dialog."
+commands.allow = ["native_export_receive", "native_export_cancel"]

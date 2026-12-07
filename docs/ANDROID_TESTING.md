@@ -30,8 +30,8 @@ Chromium 95 does not make the stylesheet compatible with every older WebView.
 - Start with copies of test files and a new destination. Native receives first use private
   temporary app storage. The save picker opens after the size and SHA-256 checks pass.
   Cancelling before export removes the temporary file. A provider failure or cancellation
-  during export can leave a partial destination; the app never deletes a user-selected
-  document. Export is a bounded copy, not an atomic replacement. Allow space for the temporary
+  during Android export can leave a partial document; the app never deletes a user-selected
+  document. Desktop paths use a sibling temporary file and atomic replacement. Allow space for the temporary
   file and the final copy; keep the app open while the save picker is shown.
 - Record the phone model, Android version, Android System WebView version, Linux distribution
   and the source revision. Do not include live invitation tokens or private file contents in
@@ -39,18 +39,23 @@ Chromium 95 does not make the stylesheet compatible with every older WebView.
 
 ## Download the ready Android preview
 
-The current universal ARM32/ARM64 debug APK is served from the development machine at
-`http://192.168.1.2:8787/dropy-android7plus-preview.apk`. It is built from the current
-working tree, not from the older GitHub artifact. The APK is 42,641,467 bytes (about 41 MB)
-with SHA-256:
-
-```text
-0a391390f91092d6c2e40490944580198ada064a4f51ee3f87fd25eeb3d99254
-```
+The local universal ARM32/ARM64 artifacts are staged in `.cache/android-preview/`.
+`verification.json` and `release-verification.json` record the exact source revision, frontend
+digest, APK size/SHA-256, certificate and binary checks. `SHA256SUMS` is authoritative for the
+current files; historical APK hashes in the progress log describe earlier builds.
+The local download server uses `http://192.168.1.2:8787/`. Use the signed Release APK for a
+clean installation, or the debug preview to update an existing debug install. See
+[release signing](ANDROID_RELEASE.md) before switching signatures.
 
 The minimum Android version is 7 (API 24). Successful assembly does not establish physical
-device compatibility; Android 12 installation and transfers are still pending.
+device compatibility; Android 12 transfers on this rebuilt preview still need retesting.
 The debug APK is a development artifact and is not the signed public release.
+
+The owner installed and launched the earlier Android 12 preview, then reported
+`Native file frames must use binary IPC.` during transfer. The native adapter now accepts
+Tauri's Android JSON byte-array encoding as well as desktop raw IPC. A physical transfer
+retest on the rebuilt APK is still required. Release signing and Play Protect review are
+described in [Android release signing](ANDROID_RELEASE.md).
 
 ## Build an Android preview from source
 
@@ -59,11 +64,12 @@ Install Java, the Android SDK/NDK and the Rust Android target described in
 
 ```sh
 npm ci
-npm run android:build -- --ci --debug --target aarch64
+python3 scripts/build-android.py --kind debug
 ```
 
-The target above is for ARM64 phones. For a universal APK covering older 32-bit ARM phones,
-install both Rust Android targets and use `--target aarch64 armv7`. Use the APK path printed by a successful build.
+The script builds both ARM32 and ARM64, aligns and signs the APK, checks the signature,
+minimum SDK, debugging flag and ELF/ZIP alignment, and writes `artifacts/android/` with
+verification reports and checksums. Install both Rust Android targets first.
 The Android project is already checked in; run `android:init` only when deliberately
 regenerating it, preserving the permission and activity changes.
 A debug APK is a development artifact and is not the signed public release. Transfer the
@@ -107,6 +113,19 @@ installation from that file manager/browser, allow that source for the installat
 6. Disconnect the router's internet uplink while keeping its Wi-Fi/LAN running. Relaunch and
    pair the apps, then repeat a small transfer. Turning off the router or its Wi-Fi is a
    different test and removes the network itself.
+7. Enable **Find devices on this network** in both apps' Settings. A nearby host should
+   appear without entering an address. Connect and approve; compare verification codes.
+   Disable discovery and check that the app stops appearing within 12 seconds. Broadcasts
+   may be filtered by the router/hotspot; address/code pairing remains available.
+8. Accept multiple files while leaving the first save picker open. The other files should
+   continue receiving; completed files should prompt one at a time. Cancel a transfer from
+   the sender during the picker and confirm it is not subsequently marked completed.
+9. Switch between router Wi-Fi and a hotspot before pairing. The displayed host address
+   should refresh within five seconds. Existing transfers require returning to a reachable
+   network; cross-network migration is not promised.
+10. Scan a fresh QR to check its coordinator certificate pin, then repeat with manual address
+    and code. Signaling must use WSS in both cases; release apps reject plaintext signaling.
+    After restarting a host, use a fresh invitation if a certificate-change error appears.
 
 Record which direction worked, file sizes, elapsed time, any error text and the checksum
 result. Phone ↔ phone testing is a separate gate and requires a second Android device.

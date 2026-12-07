@@ -1,6 +1,7 @@
 export interface PairingTarget {
   credential: string;
   origin?: string;
+  fingerprint?: string;
 }
 
 export function localOrigin(value: string): string {
@@ -39,6 +40,7 @@ export function localOrigin(value: string): string {
 export function parsePairingTarget(input: string): PairingTarget {
   let value = input.trim();
   let origin: string | undefined;
+  let fingerprint: string | undefined;
 
   if (value.includes('://')) {
     let url: URL;
@@ -60,6 +62,10 @@ export function parsePairingTarget(input: string): PairingTarget {
       throw new Error('Use a Dropy invitation or an eight-digit pairing code.');
     }
     value = new URLSearchParams(url.hash.slice(1)).get('pair') ?? '';
+    fingerprint = new URLSearchParams(url.hash.slice(1)).get('pin') ?? undefined;
+    if (fingerprint && !/^[a-f0-9]{64}$/.test(fingerprint)) {
+      throw new Error('This invitation has an invalid coordinator fingerprint.');
+    }
   }
 
   const credential = value
@@ -68,19 +74,34 @@ export function parsePairingTarget(input: string): PairingTarget {
   if (!/^(?:\d{8}|[a-f0-9]{64})$/.test(credential)) {
     throw new Error('Enter an eight-digit pairing code or a Dropy invitation link.');
   }
-  return { credential, origin };
+  return { credential, origin, ...(fingerprint ? { fingerprint } : {}) };
 }
 
-export function invitationUrl(origin: string, token: string, native: boolean): string {
+export function invitationUrl(
+  origin: string,
+  token: string,
+  native: boolean,
+  fingerprint?: string,
+): string {
   if (!native) {
     return `${origin}/#pair=${token}`;
   }
   const url = new URL('dropy://pair');
   url.searchParams.set('origin', localOrigin(origin));
-  url.hash = new URLSearchParams({ pair: token }).toString();
+  url.hash = new URLSearchParams({
+    pair: token,
+    ...(fingerprint ? { pin: fingerprint } : {}),
+  }).toString();
   return url.href;
 }
 
-export function shareInvitationUrl(origin: string, token: string, native: boolean): string {
-  return native ? `${localOrigin(origin)}/pair#pair=${token}` : invitationUrl(origin, token, false);
+export function shareInvitationUrl(
+  origin: string,
+  token: string,
+  native: boolean,
+  fingerprint?: string,
+): string {
+  return native
+    ? `${localOrigin(origin)}/pair#${new URLSearchParams({ pair: token, ...(fingerprint ? { pin: fingerprint } : {}) })}`
+    : invitationUrl(origin, token, false);
 }

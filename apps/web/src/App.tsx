@@ -51,9 +51,10 @@ import { MessageText } from './components/MessageText';
 import type { Device } from '../../../packages/protocol/src/index';
 import { invitationUrl, parsePairingTarget, shareInvitationUrl } from './services/connection';
 import { openWebLink } from './services/links';
+import fontLicenses from '../../../assets/brand/FONT_LICENSES.txt?raw';
 
 type View = 'transfers' | 'devices' | 'history' | 'settings';
-type Modal = 'pair' | 'send' | 'text' | 'scan' | 'help' | 'clear' | null;
+type Modal = 'pair' | 'send' | 'text' | 'scan' | 'help' | 'clear' | 'licenses' | null;
 function DeviceIcon({ kind, size = 22 }: { kind?: Device['kind']; size?: number }) {
   const Icon =
     kind === 'phone'
@@ -145,8 +146,18 @@ function App() {
   let shareUrl = '';
   if (state.invite && (!isDesktop() || state.networkUrls.length)) {
     try {
-      inviteUrl = invitationUrl(invitationOrigin, state.invite.token, isDesktop());
-      shareUrl = shareInvitationUrl(invitationOrigin, state.invite.token, isDesktop());
+      inviteUrl = invitationUrl(
+        invitationOrigin,
+        state.invite.token,
+        isDesktop(),
+        state.coordinatorFingerprint,
+      );
+      shareUrl = shareInvitationUrl(
+        invitationOrigin,
+        state.invite.token,
+        isDesktop(),
+        state.coordinatorFingerprint,
+      );
     } catch {
       /* No reachable local interface is available yet. */
     }
@@ -417,7 +428,32 @@ function App() {
             </button>
           </div>
         ))}
-      {!state.peers.length && !state.devices.length && (
+      {state.nearby
+        .filter(
+          (device) =>
+            !state.peers.some((peer) => peer.device.id === device.id) &&
+            !state.devices.some((other) => other.id === device.id),
+        )
+        .map((device) => (
+          <div className="device-row" key={`${device.origin}/${device.id}`}>
+            <span className="device-glyph">
+              <DeviceIcon kind={device.kind} />
+            </span>
+            <div className="grow">
+              <strong>{device.name}</strong>
+              <span>{t('Nearby on your network', 'در دسترس در شبکهٔ شما')}</span>
+            </div>
+            <button
+              className="button small secondary"
+              disabled={!canTransfer}
+              onClick={() => engine.requestNearby(device)}
+            >
+              {t('Connect', 'اتصال')}
+              <Plus size={14} />
+            </button>
+          </div>
+        ))}
+      {!state.peers.length && !state.devices.length && !state.nearby.length && (
         <div className="empty-devices">
           <span className="device-pair">
             <Laptop size={34} strokeWidth={1.3} />
@@ -655,7 +691,7 @@ function App() {
       {menu && (
         <button
           className="nav-backdrop"
-          aria-label="Close navigation"
+          aria-label={t('Close navigation', 'بستن منو')}
           onClick={() => setMenu(false)}
         />
       )}
@@ -670,7 +706,8 @@ function App() {
           <button
             className="icon-button"
             onClick={() => setMenu(!menu)}
-            aria-label="Open navigation"
+            aria-label={t('Open navigation', 'بازکردن منو')}
+            aria-expanded={menu}
           >
             <Menu size={22} />
           </button>
@@ -933,12 +970,20 @@ function App() {
                 </button>
               </div>
               {deviceRows}
+              {isDesktop() && state.settings.networkDiscovery && !state.discoveryAvailable && (
+                <p className="info-note">
+                  {t(
+                    'Automatic discovery is unavailable. Use an address and pairing code to connect.',
+                    'کشف خودکار در دسترس نیست. با آدرس و کد اتصال متصل شوید.',
+                  )}
+                </p>
+              )}
               <div className="info-note">
                 <ShieldCheck size={16} />
                 <p>
                   {t(
-                    'Compare the 6-digit security code on both connected devices. Discovery only lists devices using this local Dropy server.',
-                    'کد امنیتی شش‌رقمی را در هر دو دستگاه مقایسه کنید. فقط دستگاه‌های حاضر روی سرور محلی نمایش داده می‌شوند.',
+                    'Compare the 6-digit security code on both devices. Enable network discovery in Settings to find other apps automatically. Address and code pairing is always available.',
+                    'کد امنیتی شش‌رقمی را در دو دستگاه مقایسه کنید. با فعال‌کردن کشف شبکه در تنظیمات، اپ‌های دیگر خودکار پیدا می‌شوند. اتصال با آدرس و کد هم در دسترس است.',
                   )}
                 </p>
               </div>
@@ -1036,6 +1081,25 @@ function App() {
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
               </label>
+              {isDesktop() && (
+                <label className="switch-row">
+                  <div>
+                    <strong>{t('Find devices on this network', 'کشف دستگاه در این شبکه')}</strong>
+                    <span>
+                      {t(
+                        'Share this device’s name over the local network. Connections still need approval.',
+                        'نام این دستگاه در شبکهٔ محلی اعلام می‌شود. اتصال همچنان نیاز به تأیید دارد.',
+                      )}
+                    </span>
+                  </div>
+                  <input
+                    role="switch"
+                    type="checkbox"
+                    checked={draft.networkDiscovery}
+                    onChange={(e) => setDraft({ ...draft, networkDiscovery: e.target.checked })}
+                  />
+                </label>
+              )}
               <label className="switch-row">
                 <div>
                   <strong>{t('Visible to nearby devices', 'نمایش به دستگاه‌های محلی')}</strong>
@@ -1129,32 +1193,41 @@ function App() {
             </div>
           </form>
         )}
-        {state.texts.some((m) => m.status === 'delivered') && view === 'transfers' && (
-          <section className="messages-section">
-            <div className="section-heading">
-              <h2>{t('Texts & links', 'متن و لینک')}</h2>
-              <button className="text-button" onClick={() => setModal('text')}>
-                <Plus size={14} />
-                {t('New message', 'پیام جدید')}
-              </button>
-            </div>
-            {state.texts
-              .filter((m) => m.status === 'delivered')
-              .map((message) => (
-                <div className="message" key={message.id}>
-                  <span className="message-source">
-                    {message.direction === 'send' ? t('To', 'به') : t('From', 'از')}{' '}
-                    {message.peerName}
-                  </span>
-                  <MessageText text={message.text} />
-                  <button className="text-button" onClick={() => copy(message.text, message.id)}>
-                    {copied === message.id ? <Check size={14} /> : <Copy size={14} />}
-                    {t('Copy', 'کپی')}
-                  </button>
-                </div>
-              ))}
-          </section>
-        )}
+        {state.texts.some((m) => m.direction === 'send' || m.status === 'delivered') &&
+          view === 'transfers' && (
+            <section className="messages-section">
+              <div className="section-heading">
+                <h2>{t('Texts & links', 'متن و لینک')}</h2>
+                <button className="text-button" onClick={() => setModal('text')}>
+                  <Plus size={14} />
+                  {t('New message', 'پیام جدید')}
+                </button>
+              </div>
+              {state.texts
+                .filter((m) => m.direction === 'send' || m.status === 'delivered')
+                .map((message) => (
+                  <div className="message" key={message.id}>
+                    <span className="message-source">
+                      {message.direction === 'send' ? t('To', 'به') : t('From', 'از')}{' '}
+                      {message.peerName}
+                    </span>
+                    <MessageText text={message.text} />
+                    {message.status === 'pending' && (
+                      <span className="message-source">
+                        {t(
+                          'Waiting for the recipient to view this message',
+                          'منتظر تأیید و مشاهدهٔ گیرنده',
+                        )}
+                      </span>
+                    )}
+                    <button className="text-button" onClick={() => copy(message.text, message.id)}>
+                      {copied === message.id ? <Check size={14} /> : <Copy size={14} />}
+                      {t('Copy', 'کپی')}
+                    </button>
+                  </div>
+                ))}
+            </section>
+          )}
         <footer className="page-footer">
           <span>
             <ShieldCheck size={14} />
@@ -1341,7 +1414,9 @@ function App() {
               className="button primary"
               disabled={!selectedPeer || !files.length}
               onClick={() => {
-                engine.sendFiles(selectedPeer, files);
+                if (!engine.sendFiles(selectedPeer, files)) {
+                  return;
+                }
                 setFiles([]);
                 setModal(null);
                 navigate('transfers');
@@ -1382,7 +1457,9 @@ function App() {
               className="button primary"
               disabled={!selectedPeer || !text.trim()}
               onClick={() => {
-                engine.sendText(selectedPeer, text);
+                if (!engine.sendText(selectedPeer, text)) {
+                  return;
+                }
                 setText('');
                 setModal(null);
               }}
@@ -1427,8 +1504,8 @@ function App() {
             <p>
               {isDesktop()
                 ? t(
-                    'Open Dropy on both devices on the same local network. This app hosts its connection service automatically. On the other app, enter one of the addresses below in Settings, then enter this device’s pairing code. Automatic network discovery is not available yet.',
-                    'Dropy را روی دو دستگاه در یک شبکه محلی باز کنید. سرویس اتصال داخل اپ خودکار اجرا می‌شود. در تنظیمات اپ دیگر یکی از آدرس‌های زیر و سپس کد این دستگاه را وارد کنید. کشف خودکار شبکه هنوز آماده نیست.',
+                    'Open Dropy on both devices on the same router or hotspot. In Add device, enter one of the addresses below and this device’s pairing code, or scan its QR. You can also enable Find devices on this network in Settings. Internet is not required.',
+                    'Dropy را روی دو دستگاه متصل به یک مودم یا هات‌اسپات باز کنید. در «افزودن دستگاه» یکی از آدرس‌های زیر و کد این دستگاه را وارد کنید یا QR آن را اسکن کنید. کشف دستگاه‌های شبکه را هم می‌توانید در تنظیمات فعال کنید. اینترنت لازم نیست.',
                   )
                 : t(
                     'Run the Dropy server on one computer. Open its address on both devices, then use a pairing code or QR. Nearby discovery lists only devices on that local server; it does not scan your Wi-Fi.',
@@ -1439,8 +1516,8 @@ function App() {
             <p>
               {isDesktop()
                 ? t(
-                    'Use only addresses on your local network. Connection setup on the local service is not encrypted yet: compare the six-digit security code on both devices before sending sensitive files. Only accept requests you recognize.',
-                    'فقط از آدرس‌های شبکه محلی استفاده کنید. هماهنگی اتصال فعلاً رمزنگاری نشده است؛ پیش از ارسال فایل حساس کد امنیتی شش‌رقمی دو دستگاه را مقایسه کنید و فقط درخواست‌های آشنا را بپذیرید.',
+                    'Connection setup and file contents use TLS encryption. A QR invitation pins the host’s certificate. When entering an address manually or using discovery, compare the six-digit security code on both devices before sending sensitive files. Only accept requests you recognize.',
+                    'هماهنگی اتصال و محتوای فایل با TLS رمزنگاری می‌شوند. دعوت QR گواهی میزبان را هم بررسی می‌کند. در اتصال دستی یا کشف شبکه، پیش از ارسال فایل حساس کد امنیتی شش‌رقمی دو دستگاه را مقایسه کنید و فقط درخواست‌های آشنا را بپذیرید.',
                   )
                 : t(
                     'HTTPS is required for the camera and some storage features. Localhost works on the computer running the server, but a phone needs that computer’s LAN address or a trusted HTTPS hostname.',
@@ -1469,8 +1546,8 @@ function App() {
             <h3>{t('Keep both apps open', 'هر دو برنامه را باز نگه دارید')}</h3>
             <p>
               {t(
-                'Temporary connection drops can resume in the same session. Closing or reloading a page ends resumability. On the web, received files may need Save file; dismissing them deletes the temporary copy. Unsupported storage falls back to a 128 MiB per-file memory limit. On desktop, cancelling can leave a partial file at the chosen destination.',
-                'پس از قطع موقت می‌توان در همان نشست ادامه داد. بستن یا بارگذاری مجدد صفحه این امکان را پایان می‌دهد. در وب ممکن است لازم باشد «ذخیرهٔ فایل» را بزنید؛ حذف ردیف، نسخهٔ موقت را پاک می‌کند. در نبود فضای دیسکی مرورگر، سقف هر فایل ۱۲۸ مگابایت است. لغو دریافت در دسکتاپ ممکن است فایل ناقص باقی بگذارد.',
+                'Temporary connection drops can resume in the same session. Closing or reloading the app ends resumability. Native files are verified in private temporary storage before the save picker opens. Desktop saves preserve an existing destination if copying fails; an Android document provider can leave a partial output. Browser memory fallback is limited to 128 MiB in total; save and dismiss received files to free it.',
+                'پس از قطع موقت می‌توان در همان نشست ادامه داد؛ بستن یا بارگذاری مجدد برنامه این امکان را پایان می‌دهد. فایل بومی پیش از انتخاب مقصد در فضای موقت خصوصی بررسی می‌شود. خطای کپی دسکتاپ فایل قبلی را سالم نگه می‌دارد؛ خطای ارائه‌دهندهٔ سند اندروید ممکن است خروجی ناقص باقی بگذارد. سقف حافظهٔ جایگزین مرورگر در مجموع ۱۲۸ مگابایت است؛ پس از ذخیره، ردیف فایل را حذف کنید تا آزاد شود.',
               )}
             </p>
             <a
@@ -1482,6 +1559,9 @@ function App() {
               GitHub · GPL-3.0
               <ExternalLink size={14} />
             </a>
+            <button className="text-button" onClick={() => setModal('licenses')}>
+              {t('Bundled font licenses', 'مجوز فونت‌های همراه برنامه')}
+            </button>
           </div>
         </Dialog>
       )}
@@ -1509,6 +1589,17 @@ function App() {
             >
               {t('Clear history', 'پاک‌کردن تاریخچه')}
             </button>
+          </div>
+        </Dialog>
+      )}
+      {modal === 'licenses' && (
+        <Dialog
+          title={t('Bundled font licenses', 'مجوز فونت‌های همراه برنامه')}
+          onClose={() => setModal(null)}
+          wide
+        >
+          <div className="license-copy" dir="ltr" lang="en">
+            {fontLicenses}
           </div>
         </Dialog>
       )}

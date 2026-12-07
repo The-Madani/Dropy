@@ -1,6 +1,9 @@
 import ReactDOM from 'react-dom/client';
 import '@fontsource-variable/manrope';
-import '@fontsource-variable/estedad';
+import '@fontsource/estedad/arabic-400.css';
+import '@fontsource/estedad/arabic-500.css';
+import '@fontsource/estedad/arabic-600.css';
+import '@fontsource/estedad/arabic-700.css';
 import App from './App';
 import './styles.css';
 

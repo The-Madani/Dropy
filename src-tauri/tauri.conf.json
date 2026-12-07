@@ -36,6 +36,9 @@
     "shortDescription": "Direct file sharing between your devices",
     "category": "Utility",
     "license": "GPL-3.0-only",
+    "windows": {
+      "webviewInstallMode": { "type": "offlineInstaller" }
+    },
     "android": {
       "minSdkVersion": 24
     },

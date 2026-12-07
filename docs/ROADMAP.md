@@ -42,9 +42,10 @@ round-trip with a deliberate TLS socket interruption and continuation from a kno
 it does not replace two physical devices. See [the gate report](NATIVE_TRANSPORT.md)
 and [development progress](PROGRESS.md).
 
-**Remaining gate:** validate native two-device approval/cancellation/resume, then Android WebView,
-document-provider storage, permissions and phone ↔ phone operation. A working Android build
-environment is still required. No validated installer or APK yet. Windows validation will
+**Remaining gate:** validate native two-device approval/cancellation/resume, Android WebView,
+document-provider storage, permissions and phone ↔ phone operation. The Android build
+environment and signed universal packages are prepared. Desktop package workflows target
+Linux, Windows and macOS; runtime validation remains. Windows validation will
 use the owner's real Windows machine when a package is ready; do not install Wine/emulators.
 
 **Brand assets:** the approved logo has a clean SVG redraw, light/dark variants and generated
@@ -53,16 +54,16 @@ for Persian text locally. Both themes and languages were checked at desktop and 
 
 ## Checkpoint 2 — Connection that feels local
 
-- Add opt-in automatic discovery using suitable platform APIs or mDNS/DNS-SD.
+- Implemented opt-in UDP broadcast discovery with bounded, expiring entries; validate on real networks.
 - Keep manual local addresses and pairing codes as a camera-free fallback.
-- Add authenticated/encrypted native connection setup without public certificate hosting.
-- Handle interface/network changes, discovery failure, firewall errors and occupied ports.
+- Implemented pinned WSS/TLS 1.3 setup, QR certificate fingerprints and manual/discovery TOFU without public certificate hosting; validate pin changes and code comparison.
+- Implemented periodic address refresh, manual discovery fallback, bounded connection retries and dynamic coordinator ports.
 - Verify local sharing when the router has no internet; test supported hotspot layouts.
 
 ## Checkpoint 3 — Complete native file handling
 
-- Implement Android file selection and streaming reads/writes for document-provider URIs.
-- Finalize receives safely without truncating existing files before a successful transfer.
+- Implemented Android system file selection and bounded sequential export to document-provider URIs; physical validation remains.
+- Implemented private staging and checksum verification before saving, plus atomic desktop replacement. Android providers can leave partial documents on export failure.
 - Preserve rejection, cancellation, integrity checks and bounded memory for large files.
 - Document exactly which temporary interruptions can resume within an open session.
 - Keep text/link approval, local history, keyboard access, Persian/RTL and themes working.
@@ -70,8 +71,7 @@ for Persian text locally. Both themes and languages were checked at desktop and 
 ## Checkpoint 4 — Builds and distribution
 
 - Validate Linux x64, Windows x64, macOS Apple Silicon/Intel and Android ARM64 first.
-- Add native build jobs on appropriate GitHub Actions runners; store diagnostic artifacts
-  separately from downloadable release builds.
+- Implemented native package jobs on Linux, Windows and macOS runners, with checksums and diagnostic artifacts.
 - Validate platform icons in installed builds; finalize stable versioning, package metadata,
   checksums and signing.
 - Preserve the Android signing key securely so future APKs can update existing installs.

@@ -25,15 +25,28 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    signingConfigs {
+        val releaseKeystore = System.getenv("DROPY_ANDROID_KEYSTORE")
+        if (!releaseKeystore.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = requireNotNull(System.getenv("DROPY_ANDROID_STORE_PASSWORD"))
+                keyAlias = requireNotNull(System.getenv("DROPY_ANDROID_KEY_ALIAS"))
+                keyPassword = requireNotNull(System.getenv("DROPY_ANDROID_KEY_PASSWORD"))
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            // Keep symbols in Cargo's local output; strip them from the installable preview.
         }
         getByName("release") {
+            isDebuggable = false
+            isJniDebuggable = false
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                enable = true
             }

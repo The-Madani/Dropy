@@ -30,7 +30,8 @@ pub fn origin_allowed(origin: &str) -> bool {
         origin,
         "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost"
     ) || (cfg!(debug_assertions)
-        && matches!(origin, "http://localhost:5173" | "http://127.0.0.1:5173"))
+        && (matches!(origin, "http://localhost:5173" | "http://127.0.0.1:5173")
+            || std::env::var("DROPY_DEV_ORIGIN").is_ok_and(|allowed| allowed == origin)))
 }
 
 #[cfg(test)]

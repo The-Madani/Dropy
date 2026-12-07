@@ -28,9 +28,9 @@ jobs:
       - name: Build Android 7+ ARM32 and ARM64 preview
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
-          npm run android:build -- --ci --debug --target aarch64 armv7
+          python3 scripts/build-android.py --kind debug
       - uses: actions/upload-artifact@v4
         with:
           name: dropy-android-preview
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: artifacts/android/
           if-no-files-found: error

@@ -2,7 +2,7 @@
 
 :root {
   --font-latin: 'Manrope Variable', system-ui, sans-serif;
-  --font-ui: 'Manrope Variable', 'Estedad Variable', system-ui, sans-serif;
+  --font-ui: 'Manrope Variable', 'Estedad', system-ui, sans-serif;
   font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.6;
@@ -1322,13 +1322,20 @@ input[type='checkbox']:checked::after {
 .spin {
   animation: spin 1.2s linear infinite;
 }
+.license-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 70ch;
+  font-family: var(--font-latin);
+  line-height: 1.7;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 :root:lang(fa) {
-  --font-ui: 'Estedad Variable', 'Manrope Variable', system-ui, sans-serif;
+  --font-ui: 'Estedad', 'Manrope Variable', system-ui, sans-serif;
   line-height: 1.85;
   text-rendering: auto;
 }
@@ -1417,6 +1424,7 @@ input[dir='ltr'] {
 @media (max-width: 1000px) {
   .sidebar {
     transform: translateX(-100%);
+    visibility: hidden;
     width: 240px;
     transition: transform 180ms;
     overflow-y: auto;
@@ -1426,6 +1434,7 @@ input[dir='ltr'] {
   }
   .sidebar.open {
     transform: translateX(0);
+    visibility: visible;
   }
   .main-content {
     margin-inline-start: 0;

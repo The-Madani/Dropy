@@ -53,6 +53,24 @@ describe('local app connection addresses', () => {
       parsePairingTarget('dropy://pair?origin=https://example.com#pair=' + 'a'.repeat(64)),
     ).toThrow();
   });
+  it('pins the encrypted coordinator through QR and shared invitation fragments', () => {
+    const token = 'a'.repeat(64),
+      pin = 'b'.repeat(64);
+    for (const link of [
+      invitationUrl('http://192.168.1.2:40000', token, true, pin),
+      shareInvitationUrl('http://192.168.1.2:40000', token, true, pin),
+    ]) {
+      expect(parsePairingTarget(link)).toEqual({
+        origin: 'http://192.168.1.2:40000',
+        credential: token,
+        fingerprint: pin,
+      });
+      expect(new URL(link).searchParams.has('pin')).toBe(false);
+    }
+    expect(() =>
+      parsePairingTarget(`http://192.168.1.2:40000/pair#pair=${token}&pin=wrong`),
+    ).toThrow('fingerprint');
+  });
 
   it('shares an HTTP invitation that can open the app and retains a local-only endpoint', () => {
     const token = 'b'.repeat(64);

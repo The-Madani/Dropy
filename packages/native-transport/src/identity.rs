@@ -34,6 +34,39 @@ impl Identity {
         })
     }
 
+    pub fn certificate_der(&self) -> &[u8] {
+        self.certificate.as_ref()
+    }
+
+    pub fn coordinator_server_config(&self) -> Result<ServerConfig> {
+        let mut config = ServerConfig::builder_with_provider(provider())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|error| error.to_string())?
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![self.certificate.clone()],
+                PrivatePkcs8KeyDer::from(self.key.clone()).into(),
+            )
+            .map_err(|error| error.to_string())?;
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(config)
+    }
+
+    pub fn coordinator_client_config(certificate: &[u8]) -> Result<ClientConfig> {
+        let mut roots = RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(certificate.to_vec()))
+            .map_err(|error| error.to_string())?;
+        let mut config = ClientConfig::builder_with_provider(provider())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|error| error.to_string())?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        config.enable_early_data = false;
+        Ok(config)
+    }
+
     pub(crate) fn client_config(&self, peer: &[u8]) -> Result<ClientConfig> {
         let mut roots = RootCertStore::empty();
         roots

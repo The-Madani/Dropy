@@ -59,4 +59,13 @@ describe('Dropy transfer protocol', () => {
     expect(result).not.toMatch(/^\./);
     expect(safeName('photo.jpg')).toBe('photo.jpg');
   });
+  it('preserves Persian joining while bounding Unicode filenames and Windows reserved names', () => {
+    expect(safeName('نیم\u200cفاصله.txt')).toBe('نیم\u200cفاصله.txt');
+    expect(new TextEncoder().encode(safeName('ف'.repeat(255))).length).toBeLessThanOrEqual(240);
+    expect(safeName('CON.txt')).toBe('_CON.txt');
+    expect(safeName('nul')).toBe('_nul');
+    expect(safeName('file.txt. ')).toBe('file.txt');
+    expect(safeName('fake\u202egpj.exe')).not.toContain('\u202e');
+    expect(safeName('📁'.repeat(255))).not.toContain('\ufffd');
+  });
 });

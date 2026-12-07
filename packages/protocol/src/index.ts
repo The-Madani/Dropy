@@ -101,7 +101,24 @@ export function decodeChunk(buffer: ArrayBuffer) {
 
 export function safeName(name: string) {
   // eslint-disable-next-line no-control-regex -- Remove ASCII control characters from file names.
-  const unsafeCharacters = /[\x00-\x1f\x7f/\\:*?"<>|]/g;
+  const unsafeCharacters = /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069/\\:*?"<>|]/g;
 
-  return name.replace(unsafeCharacters, '_').replace(/^\.+/, '_').slice(0, 240) || 'download';
+  const clean = name.replace(unsafeCharacters, '_').replace(/^\.+/, '_').trim();
+  let result = '';
+  let length = 0;
+  const encoder = new TextEncoder();
+  // Native filesystems commonly cap a component at 255 UTF-8 bytes. Keep whole
+  // code points and Persian ZWNJ while leaving room for platform suffixes.
+  for (const character of clean) {
+    length += encoder.encode(character).length;
+    if (length > 240) {
+      break;
+    }
+    result += character;
+  }
+  result = result.replace(/[. ]+$/, '') || 'download';
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(result)) {
+    result = `_${result}`;
+  }
+  return result;
 }

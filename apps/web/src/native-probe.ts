@@ -2,7 +2,9 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { decodeChunk, encodeChunk } from '../../../packages/protocol/src';
 import { NativeTransport } from './services/native-transport';
 import { makeNativeSink } from './services/native-storage';
-import { BaseDirectory, open, readDir } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, open, readDir, remove } from '@tauri-apps/plugin-fs';
+import { appCacheDir, join } from '@tauri-apps/api/path';
+import type { invoke, InvokeArgs, InvokeOptions } from '@tauri-apps/api/core';
 import type { TransportEvents } from './services/transport';
 
 declare global {
@@ -12,7 +14,20 @@ declare global {
 }
 
 /** Included only in the opt-in probe build; the native probe explicitly starts it. */
-export async function runNativeTransportProbe() {
+export async function runNativeTransportProbe(jsonIpc = false) {
+  const originalFetch = window.fetch;
+  let fallbackTriggered = false;
+  if (jsonIpc) {
+    // Exercise the actual Tauri postMessage serializer used on Android.
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (/^(ipc:|https?:\/\/ipc\.localhost\/)/.test(url)) {
+        fallbackTriggered = true;
+        return Promise.reject(new Error('Probe: use the Android-compatible JSON IPC bridge.'));
+      }
+      return originalFetch.call(window, input, init);
+    };
+  }
   let resolveOpen!: () => void;
   let resolveReconnected!: () => void;
   let resolveInterrupted!: () => void;
@@ -173,16 +188,67 @@ export async function runNativeTransportProbe() {
       if ((await readDir('dropy-receive', options)).length) {
         throw new Error('The cancelled staging file was not removed.');
       }
+      const exportSink = await makeNativeSink({
+        id,
+        name: file.name,
+        size: file.size,
+        mime: file.type,
+      });
+      const destination = await join(await appCacheDir(), 'dropy-receive', `${id}.exported`);
+      const internals = Reflect.get(window, '__TAURI_INTERNALS__') as { invoke: typeof invoke };
+      const originalInvoke = internals.invoke;
+      try {
+        for (let offset = 0; offset < bytes.length; offset += 65536) {
+          await exportSink.write(bytes.slice(offset, offset + 65536).buffer, offset);
+        }
+        // Exercise the production export command and filesystem scope in a real
+        // WebView. Only the save picker is stubbed to a granted app-cache path.
+        internals.invoke = <T>(
+          command: string,
+          args?: InvokeArgs,
+          invokeOptions?: InvokeOptions,
+        ): Promise<T> =>
+          command === 'plugin:dialog|save'
+            ? Promise.resolve(destination as T)
+            : originalInvoke<T>(command, args, invokeOptions);
+        await exportSink.finish();
+        internals.invoke = originalInvoke;
+        const output = await open(destination, { read: true });
+        const exportedHash = sha256.create();
+        let exportedBytes = 0;
+        try {
+          let count;
+          while ((count = await output.read(buffer))) {
+            exportedHash.update(buffer.subarray(0, count));
+            exportedBytes += count;
+          }
+        } finally {
+          await output.close();
+        }
+        if (
+          exportedBytes !== file.size ||
+          exportedHash.digest().some((value, index) => value !== expectedDigest[index])
+        ) {
+          throw new Error('The atomic desktop export checksum did not match.');
+        }
+      } finally {
+        internals.invoke = originalInvoke;
+        await exportSink.abort();
+        await remove(destination).catch(() => {});
+      }
       return {
         passed: true,
         fileBytes: file.size,
         chunks,
         sha256: actual,
         verificationMatched: true,
-        binaryIpc: true,
+        binaryIpc: !jsonIpc,
+        jsonIpcFallback: fallbackTriggered,
         reconnected: true,
         reconnectOffset,
         privateStorageVerified: true,
+        atomicExportVerified: true,
+        savePicker: 'stubbed to scoped app-cache destination',
       };
     })();
     return await Promise.race([
@@ -196,6 +262,7 @@ export async function runNativeTransportProbe() {
       }),
     ]);
   } finally {
+    window.fetch = originalFetch;
     clearTimeout(timer);
     first.close();
     second.close();

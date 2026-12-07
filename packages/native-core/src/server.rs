@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -19,6 +18,7 @@ use tokio::time::{interval, timeout};
 use crate::hub::{Hub, Output};
 use crate::network::{interface_addresses, is_local_address, origin_allowed};
 use crate::protocol::{ClientMessage, ServerMessage, MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
+use crate::tls::{ClientAddress, TlsListener};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +26,8 @@ pub struct RuntimeInfo {
     pub origin: String,
     pub network_urls: Vec<String>,
     pub protocol_version: u8,
+    pub tls_port: u16,
+    pub certificate: Vec<u8>,
 }
 
 pub struct LocalService {
@@ -36,6 +38,15 @@ pub struct LocalService {
 impl LocalService {
     pub async fn start() -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
+        let secure_listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
+        let tls_port = secure_listener.local_addr()?.port();
+        let identity = dropy_transport::Identity::new().map_err(io::Error::other)?;
+        let secure_listener = TlsListener::new(
+            secure_listener,
+            identity
+                .coordinator_server_config()
+                .map_err(io::Error::other)?,
+        );
         let port = listener.local_addr()?.port();
         let addresses = interface_addresses();
         let info = RuntimeInfo {
@@ -45,21 +56,17 @@ impl LocalService {
                 .map(|ip| format!("http://{ip}:{port}"))
                 .collect(),
             protocol_version: PROTOCOL_VERSION,
+            tls_port,
+            certificate: identity.certificate_der().to_vec(),
         };
-        let hosts = addresses
-            .iter()
-            .map(ToString::to_string)
-            .chain(["localhost".into(), "127.0.0.1".into()])
-            .collect();
         let (shutdown, shutdown_rx) = watch::channel(false);
         let state = Arc::new(ServiceState {
             hub: Mutex::new(Hub::default()),
             info: info.clone(),
-            hosts,
             slots: Arc::new(Semaphore::new(64)),
             shutdown: shutdown_rx.clone(),
         });
-        let app = Router::new()
+        let public = Router::new()
             .route(
                 "/api/health",
                 get(|| async {
@@ -67,7 +74,12 @@ impl LocalService {
                 }),
             )
             .route("/api/config", get(config))
-            .route("/pair", get(pair_page))
+            .route("/pair", get(pair_page));
+        let app = public
+            .clone()
+            .route("/signal", get(plaintext_upgrade))
+            .with_state(state.clone());
+        let secure_app = public
             .route("/signal", get(upgrade))
             .with_state(state.clone());
 
@@ -85,10 +97,22 @@ impl LocalService {
         tokio::spawn(async move {
             let _ = axum::serve(
                 listener,
-                app.into_make_service_with_connect_info::<SocketAddr>(),
+                app.into_make_service_with_connect_info::<ClientAddress>(),
             )
             .with_graceful_shutdown(async move {
                 let _ = server_shutdown.changed().await;
+            })
+            .await;
+        });
+
+        let mut secure_shutdown = shutdown.subscribe();
+        tokio::spawn(async move {
+            let _ = axum::serve(
+                secure_listener,
+                secure_app.into_make_service_with_connect_info::<ClientAddress>(),
+            )
+            .with_graceful_shutdown(async move {
+                let _ = secure_shutdown.changed().await;
             })
             .await;
         });
@@ -98,6 +122,28 @@ impl LocalService {
 
     pub fn info(&self) -> &RuntimeInfo {
         &self.info
+    }
+
+    pub fn current_info(&self) -> RuntimeInfo {
+        runtime_info(&self.info)
+    }
+}
+
+fn runtime_info(info: &RuntimeInfo) -> RuntimeInfo {
+    let port = info
+        .origin
+        .rsplit(':')
+        .next()
+        .expect("local origin has a port");
+    RuntimeInfo {
+        origin: info.origin.clone(),
+        network_urls: interface_addresses()
+            .iter()
+            .map(|ip| format!("http://{ip}:{port}"))
+            .collect(),
+        protocol_version: PROTOCOL_VERSION,
+        tls_port: info.tls_port,
+        certificate: info.certificate.clone(),
     }
 }
 
@@ -110,25 +156,30 @@ impl Drop for LocalService {
 struct ServiceState {
     hub: Mutex<Hub>,
     info: RuntimeInfo,
-    hosts: BTreeSet<String>,
     slots: Arc<Semaphore>,
     shutdown: watch::Receiver<bool>,
 }
 
-fn request_allowed(state: &ServiceState, address: SocketAddr, headers: &HeaderMap) -> bool {
+fn request_allowed(_state: &ServiceState, address: SocketAddr, headers: &HeaderMap) -> bool {
     let host = headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
         .and_then(|host| host.split(':').next());
     is_local_address(address.ip())
-        && host.is_some_and(|host| state.hosts.contains(host))
+        && host.is_some_and(|host| {
+            matches!(host, "localhost" | "127.0.0.1")
+                || host
+                    .parse()
+                    .ok()
+                    .is_some_and(|ip| interface_addresses().contains(&ip))
+        })
         && !headers.contains_key("forwarded")
         && !headers.contains_key("x-forwarded-for")
 }
 
 async fn pair_page(
     State(state): State<Arc<ServiceState>>,
-    ConnectInfo(address): ConnectInfo<SocketAddr>,
+    ConnectInfo(ClientAddress(address)): ConnectInfo<ClientAddress>,
     headers: HeaderMap,
 ) -> Response {
     if !request_allowed(&state, address, &headers) {
@@ -147,14 +198,16 @@ async fn pair_page(
 
 async fn config(
     State(state): State<Arc<ServiceState>>,
-    ConnectInfo(address): ConnectInfo<SocketAddr>,
+    ConnectInfo(ClientAddress(address)): ConnectInfo<ClientAddress>,
     headers: HeaderMap,
 ) -> Response {
     if !request_allowed(&state, address, &headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let mut response =
-        Json(serde_json::json!({"discovery":true,"urls":state.info.network_urls})).into_response();
+    let mut response = Json(
+        serde_json::json!({"discovery":true,"urls":runtime_info(&state.info).network_urls,"tlsPort":state.info.tls_port,"certificate":state.info.certificate}),
+    )
+    .into_response();
     if let Some(origin) = headers
         .get(header::ORIGIN)
         .filter(|origin| origin.to_str().is_ok_and(origin_allowed))
@@ -171,7 +224,7 @@ async fn config(
 
 async fn upgrade(
     State(state): State<Arc<ServiceState>>,
-    ConnectInfo(address): ConnectInfo<SocketAddr>,
+    ConnectInfo(ClientAddress(address)): ConnectInfo<ClientAddress>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -191,6 +244,19 @@ async fn upgrade(
             let _slot = slot;
             session(socket, state, address).await;
         })
+}
+
+async fn plaintext_upgrade(
+    state: State<Arc<ServiceState>>,
+    address: ConnectInfo<ClientAddress>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    // The browser development harness is the only unencrypted signaling client.
+    if !cfg!(debug_assertions) || !address.0 .0.ip().is_loopback() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    upgrade(state, address, headers, ws).await
 }
 
 async fn session(mut socket: WebSocket, state: Arc<ServiceState>, address: SocketAddr) {

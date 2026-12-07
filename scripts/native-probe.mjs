@@ -51,35 +51,45 @@ await run('cargo', [
   'native-probe',
 ]);
 const target = process.env.CARGO_TARGET_DIR ?? 'src-tauri/target';
-const profile = await mkdtemp(path.join(tmpdir(), 'dropy-native-probe-'));
-let result;
-try {
-  result = await run(path.resolve(root, target, 'debug/dropy'), ['--native-probe'], {
-    capture: true,
-    allowFailure: true,
-    timeout: 75000,
-    env: {
-      ...process.env,
-      XDG_DATA_HOME: path.join(profile, 'data'),
-      XDG_CONFIG_HOME: path.join(profile, 'config'),
-      XDG_CACHE_HOME: path.join(profile, 'cache'),
-    },
-  });
-} finally {
-  await rm(profile, { recursive: true, force: true });
-}
-const report = JSON.parse(result.output.trim());
 await mkdir(path.join(root, 'test-results/native-probe'), { recursive: true });
-await writeFile(
-  path.join(root, 'test-results/native-probe/linux.json'),
-  JSON.stringify(report, null, 2) + '\n',
-);
-console.log(JSON.stringify(report, null, 2));
-if (result.code !== 0 || report.startupPassed !== true || report.nativeTransferPassed !== true) {
-  throw new Error(
-    'The native application did not complete its startup and binary transfer checks.',
+for (const jsonIpc of [false, true]) {
+  const profile = await mkdtemp(path.join(tmpdir(), 'dropy-native-probe-'));
+  let result;
+  try {
+    result = await run(
+      path.resolve(root, target, 'debug/dropy'),
+      ['--native-probe', ...(jsonIpc ? ['--json-ipc'] : [])],
+      {
+        capture: true,
+        allowFailure: true,
+        timeout: 75000,
+        env: {
+          ...process.env,
+          XDG_DATA_HOME: path.join(profile, 'data'),
+          XDG_CONFIG_HOME: path.join(profile, 'config'),
+          XDG_CACHE_HOME: path.join(profile, 'cache'),
+        },
+      },
+    );
+  } finally {
+    await rm(profile, { recursive: true, force: true });
+  }
+  const report = JSON.parse(result.output.trim());
+  await writeFile(
+    path.join(root, `test-results/native-probe/linux${jsonIpc ? '-json-ipc' : ''}.json`),
+    JSON.stringify(report, null, 2) + '\n',
   );
+  console.log(JSON.stringify(report, null, 2));
+  if (
+    result.code !== 0 ||
+    report.startupPassed !== true ||
+    report.nativeTransferPassed !== true ||
+    report.webview?.nativeTransfer?.atomicExportVerified !== true ||
+    (jsonIpc && report.webview?.nativeTransfer?.jsonIpcFallback !== true)
+  ) {
+    throw new Error('The native application did not complete its startup and transfer checks.');
+  }
 }
 console.log(
-  'Native startup, TLS reconnection, private disk staging and the 2 MiB file round-trip passed. WebRTC availability is reported separately.',
+  'Native startup, TLS reconnection, private disk staging and the 2 MiB file round-trip passed with raw and Android-compatible JSON IPC. WebRTC availability is reported separately.',
 );

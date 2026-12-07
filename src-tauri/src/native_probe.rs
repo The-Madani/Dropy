@@ -14,7 +14,7 @@ use webkit2gtk::{glib, WebViewExt};
 const PROBE: &str = r#"(() => {
   if (!window.__DROPY_NATIVE_PROBE_STARTED__ && window.__DROPY_RUN_NATIVE_PROBE__) {
     window.__DROPY_NATIVE_PROBE_STARTED__ = true;
-    window.__DROPY_RUN_NATIVE_PROBE__().then(
+    window.__DROPY_RUN_NATIVE_PROBE__(__JSON_IPC__).then(
       result => { window.__DROPY_NATIVE_PROBE_RESULT__ = result; },
       error => { window.__DROPY_NATIVE_PROBE_RESULT__ = { passed: false, error: String(error) }; }
     );
@@ -42,6 +42,7 @@ pub fn attach(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
     }
 
     let completed = Arc::new(AtomicBool::new(false));
+    let json_ipc = std::env::args().any(|argument| argument == "--json-ipc");
     builder.on_page_load(move |webview, payload| {
         if !matches!(payload.event(), PageLoadEvent::Finished) {
             return;
@@ -59,7 +60,7 @@ pub fn attach(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
                 let completed = completed.clone();
                 let expired = started.elapsed() > Duration::from_secs(60);
                 view.evaluate_javascript(
-                    PROBE,
+                    &PROBE.replace("__JSON_IPC__", if json_ipc { "true" } else { "false" }),
                     None,
                     None,
                     None::<&webkit2gtk::gio::Cancellable>,

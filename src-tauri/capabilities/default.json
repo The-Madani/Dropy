@@ -7,6 +7,7 @@
     "core:default",
     "allow-local-runtime",
     "allow-native-peer",
+    "allow-native-export",
     "dialog:allow-save",
     "deep-link:allow-get-current",
     {
@@ -24,7 +25,6 @@
     {
       "identifier": "fs:scope",
       "allow": [{ "path": "$APPCACHE/dropy-receive" }, { "path": "$APPCACHE/dropy-receive/*" }]
-    },
-    "websocket:default"
+    }
   ]
 }

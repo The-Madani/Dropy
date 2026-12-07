@@ -65,7 +65,9 @@ jobs:
       - run: npm run build
       - name: Check the real Tauri host and permissions
         run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets --locked
-      - name: Check Linux TLS reconnection, binary IPC and private disk staging
+      - name: Test raw and Android JSON IPC frame validation
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - name: Check TLS reconnection and disk staging with raw and Android-compatible JSON IPC
         run: xvfb-run -a npm run desktop:probe
       - uses: actions/upload-artifact@v4
         if: always()

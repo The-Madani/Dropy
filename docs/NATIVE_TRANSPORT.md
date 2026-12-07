@@ -24,7 +24,9 @@ storage independently.
 
 - `webrtc.ts` remains the browser development adapter. Unsupported browsers show an
   English/Persian explanation before pairing instead of calling a missing WebRTC constructor.
-- `native-transport.ts` uses native Tauri commands and binary IPC. Native windows no longer
+- `native-transport.ts` sends bounded byte frames through native Tauri commands. Desktop uses
+  raw IPC; Android's postMessage bridge serializes each frame as a JSON byte array. The host
+  accepts both encodings and validates lengths and byte values. Native windows no longer
   require `RTCPeerConnection` or `RTCDataChannel`.
 - `packages/native-transport` implements direct TCP/TLS 1.3 connections with Rustls and
   ephemeral rcgen certificates, independently of Tauri and the connection coordinator.
@@ -62,13 +64,16 @@ error. An Android build/runtime comparison has not been completed.
 TLS uses standard certificate/handshake verification, TLS 1.3 only, mutual certificates and
 the `dropy-v1` ALPN identifier. There is no public STUN/TURN, certificate hosting or file
 relay. Only private/link-local/loopback IPv4 endpoints are accepted. Users must compare the
-verification codes: local signaling is still unauthenticated plain WebSocket, so a pin
-learned through signaling alone does not establish the remote person's identity. The ring
+verification codes: native signaling uses pinned WSS, but manual/discovery certificate
+bootstrap is trust on first use. A QR from the other device carries an explicit coordinator
+pin. Neither an unverified device name nor an unverified first contact establishes the
+remote person's identity. The ring
 crypto backend currently provides conventional TLS 1.3, without post-quantum key exchange.
 
 Remaining acceptance gates include native two-device file approval/cancellation/resume,
-Android compilation and document-provider streaming, phone ↔ phone operation, network
-changes, safe final file replacement and validated installers. Windows and macOS runtime
+Android document-provider behavior, phone ↔ phone operation, network
+changes and validated installers. Compilation, streaming implementation and safe desktop
+replacement are implemented; physical acceptance is pending. Windows and macOS runtime
 compatibility remains unverified. Standalone Rust tests or a loopback WebView probe do not
 prove physical-device compatibility.
 
@@ -89,12 +94,16 @@ npm run desktop:probe
 
 The command builds an opt-in instrumented UI and probe-enabled application, starts the real
 native window, waits for coordinator connectivity, then transfers a 2 MiB File in 16 KiB
-protocol chunks through binary IPC → native TLS → binary IPC and back. After receiving
+protocol chunks through IPC → native TLS → IPC and back. It runs once with raw IPC and again
+with custom-protocol requests deliberately rejected to exercise Tauri's actual JSON
+postMessage fallback, as used on Android. The second run must confirm that fallback was
+triggered. After receiving
 1 MiB, it closes the responder's actual TLS socket, replaces that peer and continues from
 the received offset through a fresh connection. It compares the final SHA-256 and checks
 that both verification codes match before and after reconnection, closes the two loopback
 peers and exits. It writes
-`test-results/native-probe/linux.json`. The `native-probe` Cargo feature is opt-in and is
+`test-results/native-probe/linux.json` and `test-results/native-probe/linux-json-ipc.json`.
+The `native-probe` Cargo feature is opt-in and is
 excluded from normal application builds; the native runner also requires the `--native-probe`
 flag to start the frontend probe. Normal UI builds omit the probe module. No special
 file-writing command or file permission is added for the probe. Each run uses a temporary
@@ -103,7 +112,8 @@ Completed failure reports are saved too, so CI artifacts include the runtime err
 
 `startupPassed` covers bundled assets, secure context, native IPC, native coordinator
 connectivity, fonts and viewport fit. `nativeTransferPassed` and `webview.nativeTransfer`
-report the TLS/binary-IPC file round-trip separately. The `peerConnection` and `dataChannel`
+report the TLS/IPC file round-trip separately. `binaryIpc` and `jsonIpcFallback` identify the
+IPC path. The `peerConnection` and `dataChannel`
 fields continue to report WebView API availability; native TLS does not require them. The
 Linux CI job uses Xvfb and uploads this report. The probe alone does not prove disconnected
 network operation; the earlier isolated startup report remains separate evidence.
@@ -113,6 +123,11 @@ and are read back through the filesystem plugin to verify their size and SHA-256
 then removes the staging file. This checks actual filesystem permissions and native transport
 recovery at a known offset; it does not exercise the save dialog, Android document providers,
 the engine's approval UI or automatic checkpoint negotiation between two devices.
+
+The updated probe also calls the production atomic-export command from the real WebView,
+with the save picker stubbed to a scoped app-cache destination. It reads the output back,
+checks SHA-256 and removes it. `atomicExportVerified` records that check; `savePicker`
+explicitly identifies the stub so it cannot be mistaken for a manual OS-picker test.
 
 For reproducibility the Tauri application now commits its own `Cargo.lock`; the standalone
 native core retains its independent lockfile. Generated Tauri schema files stay untracked.

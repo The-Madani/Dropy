@@ -10,7 +10,12 @@ test-results/
 playwright-report/
 coverage/
 .cache/
+/artifacts/
 *.log
 .DS_Store
 *.pem
 *.key
+*.jks
+*.keystore
+*.p12
+__pycache__/

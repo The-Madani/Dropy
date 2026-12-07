@@ -39,15 +39,14 @@
     "android:build": "tauri android build --apk"
   },
   "dependencies": {
-    "@fontsource-variable/estedad": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource/estedad": "^5.3.1",
     "@noble/hashes": "^2.0.1",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-deep-link": "^2.6.3",
     "@tauri-apps/plugin-dialog": "^2.4.0",
     "@tauri-apps/plugin-fs": "^2.4.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
-    "@tauri-apps/plugin-websocket": "^2.5.1",
     "@zxing/browser": "^0.1.5",
     "idb": "^8.0.3",
     "lucide-react": "^0.468.0",

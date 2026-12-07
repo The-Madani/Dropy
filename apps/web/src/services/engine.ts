@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
   CHUNK_SIZE,
+  MAX_FILE_SIZE,
   PROTOCOL_VERSION,
   dataMessageSchema,
   decodeChunk,
@@ -21,7 +22,7 @@ import {
 } from './storage';
 import { localOrigin, parsePairingTarget } from './connection';
 import { isNative, localRuntime, type NativeRuntime } from './runtime';
-import { connectSignal, type SignalConnection } from './signaling';
+import { connectSignal, trustCoordinator, type SignalConnection } from './signaling';
 import {
   createPeerTransport,
   transportError,
@@ -75,6 +76,7 @@ export interface Settings {
   theme: 'light' | 'dark' | 'system';
   language: 'en' | 'fa';
   discoverable: boolean;
+  networkDiscovery: boolean;
   server: string;
 }
 export interface EngineState {
@@ -92,6 +94,9 @@ export interface EngineState {
   discovery: boolean;
   settings: Settings;
   networkUrls: string[];
+  nearby: (Device & { origin: string })[];
+  discoveryAvailable: boolean;
+  coordinatorFingerprint?: string;
   transport: TransportSupport;
 }
 type Hash = ReturnType<typeof sha256.create>;
@@ -111,6 +116,7 @@ type Incoming = {
   offset: number;
   sample: number;
   sampleTime: number;
+  finalizing?: Promise<void>;
 };
 type Connection = {
   transport: PeerTransport;
@@ -120,23 +126,62 @@ type Connection = {
 function initialSettings(): Settings {
   let saved: Partial<Settings> = {};
   try {
-    saved = JSON.parse(localStorage.getItem('dropy.settings') ?? '{}');
+    const value: unknown = JSON.parse(localStorage.getItem('dropy.settings') ?? '{}');
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      saved = value;
+    }
   } catch {
     /* Use English on first launch. */
   }
   const mobile = /Android|iPhone|iPad/.test(navigator.userAgent);
+  let server = '';
+  if (typeof saved.server === 'string' && saved.server) {
+    try {
+      server = normalizeServer(saved.server);
+    } catch {
+      /* Recover invalid saved endpoints using this app's embedded coordinator. */
+    }
+  }
   return {
     name:
       typeof saved.name === 'string'
-        ? saved.name.slice(0, 48)
+        ? saved.name.trim().slice(0, 48) || 'My device'
         : mobile
           ? 'My phone'
           : 'My computer',
     theme: ['dark', 'light', 'system'].includes(saved.theme ?? '') ? saved.theme! : 'system',
     language: saved.language === 'fa' ? 'fa' : 'en',
-    discoverable: saved.discoverable ?? true,
-    server: typeof saved.server === 'string' ? saved.server : '',
+    discoverable: typeof saved.discoverable === 'boolean' ? saved.discoverable : true,
+    networkDiscovery: saved.networkDiscovery === true,
+    server,
   };
+}
+function normalizeServer(value: string): string {
+  if (!value.trim()) {
+    return '';
+  }
+  if (isNative()) {
+    return localOrigin(value);
+  }
+  const url = new URL(value.trim());
+  if (
+    !['https:', 'http:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname !== '/'
+  ) {
+    throw new Error('Use a device address without a path, password or query.');
+  }
+  return url.origin;
+}
+function readResumeToken() {
+  try {
+    return sessionStorage.getItem('dropy.resume') ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 function newId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -164,6 +209,8 @@ export class DropyEngine {
     discovery: false,
     settings: initialSettings(),
     networkUrls: [],
+    nearby: [],
+    discoveryAvailable: false,
     transport: transportSupport(),
   };
   private listeners = new Set<() => void>();
@@ -178,6 +225,9 @@ export class DropyEngine {
   private started = false;
   private retryCount = 0;
   private joinToken?: string;
+  private requestTarget?: string;
+  private refreshingNetwork = false;
+  private resumeToken = readResumeToken();
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => {
@@ -214,6 +264,9 @@ export class DropyEngine {
       .catch(() => this.patch({ notice: 'Local history is unavailable in this browser.' }));
     cleanOldTemporaryFiles().catch(() => {});
     this.connect();
+    setInterval(() => {
+      void this.refreshNetwork();
+    }, 5000);
     this.inviteTimer = setInterval(() => {
       if (
         this.state.status === 'online' &&
@@ -244,39 +297,36 @@ export class DropyEngine {
       name: settings.name.trim().slice(0, 48) || 'My device',
       server: settings.server.trim().replace(/\/$/, ''),
     };
-    if (next.server) {
-      try {
-        if (isNative()) {
-          next.server = localOrigin(next.server);
-        }
-        const url = new URL(next.server);
-        if (
-          !['https:', 'http:'].includes(url.protocol) ||
-          url.username ||
-          url.password ||
-          url.search ||
-          url.hash ||
-          url.pathname !== '/'
-        ) {
-          throw new Error();
-        }
-      } catch {
-        this.reportError('Enter a local device address, for example http://192.168.1.20:8787');
-        return false;
-      }
+    try {
+      next.server = normalizeServer(next.server);
+    } catch {
+      this.reportError('Enter a local device address, for example http://192.168.1.20:8787');
+      return false;
     }
     const changedServer = next.server !== this.state.settings.server;
-    localStorage.setItem('dropy.settings', JSON.stringify(next));
+    try {
+      localStorage.setItem('dropy.settings', JSON.stringify(next));
+    } catch {
+      this.patch({
+        notice: 'Settings apply for this session, but could not be saved on this device.',
+      });
+    }
     this.patch({ settings: next });
     if (changedServer) {
       for (const id of this.connections.keys()) {
         this.disconnect(id);
       }
-      sessionStorage.removeItem('dropy.resume');
+      this.resumeToken = undefined;
+      try {
+        sessionStorage.removeItem('dropy.resume');
+      } catch {
+        /* Keep the token in memory when session storage is unavailable. */
+      }
       this.connect();
     } else {
       this.signal({ type: 'update', name: next.name, discoverable: next.discoverable });
     }
+    void this.refreshNetwork();
     return true;
   }
   private endpoint() {
@@ -297,7 +347,9 @@ export class DropyEngine {
     }
     this.patch({ status: 'connecting', invite: undefined, devices: [] });
     try {
-      this.nativeRuntime ??= await localRuntime();
+      this.nativeRuntime = await localRuntime({
+        discoverable: this.state.settings.networkDiscovery && this.state.settings.discoverable,
+      });
       if (generation !== this.connectionGeneration) {
         return;
       }
@@ -305,24 +357,36 @@ export class DropyEngine {
       if (!['http:', 'https:'].includes(origin.protocol)) {
         throw new Error('The local connection service did not return a usable address.');
       }
-      const ws = await connectSignal(origin.origin, {
-        message: (text) => {
-          if (generation !== this.connectionGeneration) {
-            return;
-          }
-          try {
-            this.onSignal(JSON.parse(text));
-          } catch {
-            this.reportError('The other device sent an invalid connection response.');
-          }
+      let ownFingerprint: string | undefined;
+      if (this.nativeRuntime?.origin === origin.origin && this.nativeRuntime.certificate) {
+        ownFingerprint = Array.from(
+          sha256(new Uint8Array(this.nativeRuntime.certificate)),
+          (byte) => byte.toString(16).padStart(2, '0'),
+        ).join('');
+      }
+      const ws = await connectSignal(
+        origin.origin,
+        {
+          message: (text) => {
+            if (generation !== this.connectionGeneration) {
+              return;
+            }
+            try {
+              this.onSignal(JSON.parse(text));
+            } catch {
+              this.reportError('The other device sent an invalid connection response.');
+            }
+          },
+          close: () => this.scheduleReconnect(generation),
         },
-        close: () => this.scheduleReconnect(generation),
-      });
+        ownFingerprint,
+      );
       if (generation !== this.connectionGeneration) {
         await ws.close();
         return;
       }
       this.ws = ws;
+      this.patch({ coordinatorFingerprint: ws.fingerprint });
       this.signal({
         type: 'hello',
         version: PROTOCOL_VERSION,
@@ -332,7 +396,7 @@ export class DropyEngine {
           : /Android|iPhone/.test(navigator.userAgent)
             ? 'phone'
             : 'laptop',
-        resume: sessionStorage.getItem('dropy.resume') ?? undefined,
+        resume: this.resumeToken,
         discoverable: this.state.settings.discoverable,
       });
       if (this.nativeRuntime) {
@@ -375,6 +439,33 @@ export class DropyEngine {
     this.retryCount = 0;
     this.connect();
   };
+  private async refreshNetwork() {
+    if (!isNative() || this.refreshingNetwork || !this.nativeRuntime) {
+      return;
+    }
+    this.refreshingNetwork = true;
+    const generation = this.connectionGeneration;
+    try {
+      const ownHost = this.endpoint() === this.nativeRuntime.origin;
+      const runtime = await localRuntime({
+        discoverable: this.state.settings.networkDiscovery && this.state.settings.discoverable,
+        device: ownHost && this.state.status === 'online' ? this.state.self : undefined,
+      });
+      if (!runtime || generation !== this.connectionGeneration) {
+        return;
+      }
+      this.nativeRuntime = runtime;
+      this.patch({
+        networkUrls: ownHost ? runtime.networkUrls : [this.endpoint()],
+        nearby: runtime.nearby ?? [],
+        discoveryAvailable: runtime.discoveryAvailable ?? false,
+      });
+    } catch (error) {
+      this.reportError(error);
+    } finally {
+      this.refreshingNetwork = false;
+    }
+  }
   private signal(msg: ClientMessage) {
     if (this.ws?.isOpen) {
       const generation = this.connectionGeneration;
@@ -404,8 +495,27 @@ export class DropyEngine {
     }
     try {
       const target = parsePairingTarget(credential);
+      this.requestTarget = undefined;
       if (isNative() && !target.origin && host?.trim()) {
         target.origin = localOrigin(host);
+      }
+      if (isNative() && target.origin) {
+        trustCoordinator(target.origin, target.fingerprint);
+      }
+      if (
+        isNative() &&
+        target.origin === this.endpoint() &&
+        target.fingerprint &&
+        this.ws?.fingerprint &&
+        this.ws.fingerprint !== target.fingerprint
+      ) {
+        if (this.state.peers.length) {
+          throw new Error('Disconnect your current devices before joining another local host.');
+        }
+        this.joinToken = target.credential;
+        this.retry();
+        this.clearMessage();
+        return true;
       }
       if (isNative() && target.origin && target.origin !== this.endpoint()) {
         if (this.state.peers.length) {
@@ -436,6 +546,24 @@ export class DropyEngine {
       this.signal({ type: 'request', target: id });
     }
   };
+  requestNearby = (device: Device & { origin: string }) => {
+    if (!this.requireTransport()) {
+      return;
+    }
+    if (device.origin === this.endpoint()) {
+      this.request(device.id);
+      return;
+    }
+    if (this.state.peers.length) {
+      this.reportError('Disconnect your current devices before joining another local host.');
+      return;
+    }
+    this.joinToken = undefined;
+    this.requestTarget = device.id;
+    if (!this.updateSettings({ ...this.state.settings, server: device.origin })) {
+      this.requestTarget = undefined;
+    }
+  };
   answer = (requestId: string, accept: boolean) => {
     if (accept && !this.requireTransport()) {
       accept = false;
@@ -446,15 +574,34 @@ export class DropyEngine {
   private onSignal(msg: ServerMessage) {
     switch (msg.type) {
       case 'welcome':
-        sessionStorage.setItem('dropy.resume', msg.resume);
+        if (this.state.self && this.state.self.id !== msg.device.id) {
+          for (const id of this.connections.keys()) {
+            this.disconnect(id, false);
+          }
+          this.patch({
+            requests: [],
+            notice: 'The connection session expired. Pair your devices again.',
+          });
+        }
+        this.resumeToken = msg.resume;
+        try {
+          sessionStorage.setItem('dropy.resume', msg.resume);
+        } catch {
+          /* Reconnect can use the in-memory token. */
+        }
         this.retryCount = 0;
         this.patch({ self: msg.device, status: 'online', discovery: msg.discovery });
+        void this.refreshNetwork();
         if (this.state.transport.available) {
           this.refreshInvite();
         }
         if (this.joinToken) {
           this.join(this.joinToken);
           this.joinToken = undefined;
+        }
+        if (this.requestTarget) {
+          this.request(this.requestTarget);
+          this.requestTarget = undefined;
         }
         break;
       case 'devices':
@@ -616,6 +763,9 @@ export class DropyEngine {
     for (const t of this.state.transfers.filter(
       (t) => t.peerId === id && ['sending', 'receiving', 'verifying'].includes(t.status),
     )) {
+      if (this.incoming.get(t.id)?.finalizing) {
+        continue;
+      }
       this.transfer(t.id, { status: 'paused', speed: 0 });
       const out = this.outgoing.get(t.id);
       if (out) {
@@ -627,11 +777,19 @@ export class DropyEngine {
   sendFiles = (peerId: string, files: File[]) => {
     if (!this.connections.get(peerId)?.transport.isOpen) {
       this.reportError('Connect to a device before sending.');
-      return;
+      return false;
     }
     if (files.length > 100 || this.outgoing.size + files.length > 100) {
       this.reportError('Send up to 100 files at a time.');
-      return;
+      return false;
+    }
+    if (
+      files.some(
+        (file) => !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_FILE_SIZE,
+      )
+    ) {
+      this.reportError('Each file must be no larger than 1 TiB.');
+      return false;
     }
     for (const file of files) {
       const id = newId();
@@ -662,6 +820,7 @@ export class DropyEngine {
       });
       this.sendOffer(id);
     }
+    return true;
   };
   private sendOffer(id: string) {
     const out = this.outgoing.get(id);
@@ -678,6 +837,11 @@ export class DropyEngine {
     for (const t of this.state.transfers) {
       if (t.peerId === id && this.outgoing.has(t.id)) {
         this.sendOffer(t.id);
+      }
+    }
+    for (const message of this.state.texts) {
+      if (message.peerId === id && message.direction === 'send' && message.status === 'pending') {
+        this.send(id, { type: 'text', id: message.id, text: message.text });
       }
     }
   }
@@ -704,7 +868,7 @@ export class DropyEngine {
     }
   };
   private async receiveControl(peerId: string, text: string) {
-    if (text.length > 20000) {
+    if (text.length > 65536 || new TextEncoder().encode(text).byteLength > 65536) {
       throw new Error('Oversized transfer message.');
     }
     let result;
@@ -722,7 +886,13 @@ export class DropyEngine {
       return;
     }
     if (msg.type === 'text') {
-      if (!this.state.texts.some((t) => t.id === msg.id)) {
+      const previous = this.state.texts.find((t) => t.id === msg.id);
+      if (previous && (previous.peerId !== peerId || previous.direction !== 'receive')) {
+        throw new Error('Message identity mismatch.');
+      }
+      if (previous?.status === 'delivered') {
+        this.send(peerId, { type: 'text-ack', id: msg.id });
+      } else if (!previous) {
         this.patch({
           texts: [
             ...this.state.texts.slice(-99),
@@ -744,7 +914,7 @@ export class DropyEngine {
       const text = this.state.texts.find(
         (t) => t.id === msg.id && t.peerId === peerId && t.direction === 'send',
       );
-      if (text) {
+      if (text?.status === 'pending') {
         this.patch({
           texts: this.state.texts.map((t) => (t === text ? { ...t, status: 'delivered' } : t)),
         });
@@ -766,7 +936,7 @@ export class DropyEngine {
           this.send(peerId, { type: 'complete', id: old.id });
         } else if (['cancelled', 'failed'].includes(old.status)) {
           this.send(peerId, { type: 'cancel', id: old.id, reason: 'Transfer ended.' });
-        } else if (item?.sink) {
+        } else if (item?.sink && !item.finalizing) {
           this.transfer(old.id, { status: 'receiving' });
           this.send(peerId, { type: 'accept', id: old.id, offset: item.offset });
         }
@@ -821,10 +991,13 @@ export class DropyEngine {
       }
       out.offset = msg.offset;
       out.generation++;
+      const generation = out.generation;
       out.wake?.();
       this.transfer(msg.id, { bytes: msg.offset, status: 'sending', error: undefined });
       this.pump(msg.id).catch((error) => {
-        this.transfer(msg.id, { status: 'paused', speed: 0, error: (error as Error).message });
+        if (this.outgoing.get(msg.id) === out && out.generation === generation) {
+          this.transfer(msg.id, { status: 'paused', speed: 0, error: (error as Error).message });
+        }
       });
       return;
     }
@@ -852,8 +1025,15 @@ export class DropyEngine {
       this.record({ ...t, status: 'completed' });
       return;
     }
-    if (msg.type === 'finish') {
+    if (msg.type === 'finish' && t.direction === 'receive') {
+      if (t.status === 'completed') {
+        this.send(peerId, { type: 'complete', id: t.id });
+        return;
+      }
       const incoming = this.incoming.get(msg.id);
+      if (!incoming || incoming.finalizing || ['cancelled', 'failed'].includes(t.status)) {
+        return;
+      }
       if (!incoming?.sink || incoming.offset !== t.size) {
         throw new Error('The file is incomplete.');
       }
@@ -867,26 +1047,33 @@ export class DropyEngine {
         this.cancel(t.id, 'File integrity check failed.');
         return;
       }
-      try {
-        const blob = await incoming.sink.finish();
-        if (this.incoming.get(t.id) !== incoming) {
-          await incoming.sink.dispose();
-          return;
+      // A system save picker must not block chunks, cancellation or other files.
+      incoming.finalizing = this.finalizeReceive(t, incoming);
+      void incoming.finalizing.catch((error: unknown) => {
+        if (this.incoming.get(t.id) === incoming) {
+          const reason =
+            error instanceof Error ? error.message : 'Could not save the received file.';
+          this.cancel(t.id, reason);
+          this.reportError(error);
         }
-        this.transfer(t.id, {
-          status: 'completed',
-          bytes: t.size,
-          speed: 0,
-          url: blob ? URL.createObjectURL(blob) : undefined,
-          saved: !blob,
-        });
-        this.send(peerId, { type: 'complete', id: t.id });
-        this.record({ ...t, status: 'completed' });
-      } catch (error) {
-        this.cancel(t.id, 'Could not finalize the received file.');
-        throw error;
-      }
+      });
     }
+  }
+  private async finalizeReceive(t: Transfer, incoming: Incoming) {
+    const blob = await incoming.sink!.finish();
+    if (this.incoming.get(t.id) !== incoming) {
+      await incoming.sink!.dispose();
+      return;
+    }
+    this.transfer(t.id, {
+      status: 'completed',
+      bytes: t.size,
+      speed: 0,
+      url: blob ? URL.createObjectURL(blob) : undefined,
+      saved: !blob,
+    });
+    this.send(t.peerId, { type: 'complete', id: t.id });
+    this.record({ ...t, status: 'completed' });
   }
   private async receiveChunk(peerId: string, buffer: ArrayBuffer) {
     const { id, offset, data } = decodeChunk(buffer);
@@ -905,6 +1092,9 @@ export class DropyEngine {
     }
     try {
       await incoming.sink.write(data, offset);
+      if (this.incoming.get(id) !== incoming) {
+        return;
+      }
       incoming.hash.update(new Uint8Array(data));
       incoming.offset += data.byteLength;
       const now = performance.now();
@@ -1036,9 +1226,16 @@ export class DropyEngine {
   };
   sendText = (peerId: string, text: string) => {
     if (!text.trim() || text.length > 16000) {
-      return;
+      return false;
     }
     const id = newId();
+    if (
+      new TextEncoder().encode(JSON.stringify({ type: 'text', id, text: text.trim() })).byteLength >
+      65536
+    ) {
+      this.reportError('This message is too large. Shorten it and try again.');
+      return false;
+    }
     if (this.send(peerId, { type: 'text', id, text: text.trim() })) {
       this.patch({
         texts: [
@@ -1054,13 +1251,15 @@ export class DropyEngine {
           },
         ],
       });
+      return true;
     } else {
       this.reportError('Connect to this device before sending.');
+      return false;
     }
   };
   acceptText = (id: string) => {
     const text = this.state.texts.find((t) => t.id === id && t.direction === 'receive');
-    if (!text) {
+    if (!text || text.status !== 'received') {
       return;
     }
     this.send(text.peerId, { type: 'text-ack', id });

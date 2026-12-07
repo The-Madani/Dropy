@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 export function Dialog({
@@ -13,6 +13,7 @@ export function Dialog({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -23,8 +24,12 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       className={`dialog ${wide ? 'wide' : ''}`}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           const r = e.currentTarget.getBoundingClientRect();
@@ -40,8 +45,12 @@ export function Dialog({
       }}
     >
       <header className="dialog-header">
-        <h2>{title}</h2>
-        <button className="icon-button" onClick={onClose} aria-label="Close dialog">
+        <h2 id={titleId}>{title}</h2>
+        <button
+          className="icon-button"
+          onClick={onClose}
+          aria-label={document.documentElement.lang === 'fa' ? 'بستن پنجره' : 'Close dialog'}
+        >
           <X size={20} />
         </button>
       </header>

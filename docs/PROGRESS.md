@@ -1,5 +1,71 @@
 # Development progress
 
+## December 7, 2026 — Preparation before final physical testing
+
+The owner requested completing version-one development before asking for another phone
+test. This pass adds opt-in LAN discovery, five-second address refresh and certificate-pinned
+WSS/TLS 1.3 for native signaling. Public HTTP bootstrap carries only a certificate and TLS
+port; QR fragments include its fingerprint. Manual/discovery first contact uses TOFU;
+reconnections retain the pin and an explicit new pairing can reset it. The user's comparison
+of the direct peers' codes remains essential. Release builds reject plaintext signaling;
+debug loopback remains for the browser harness. The old native WebSocket plugin is removed.
+
+Native file finalization no longer blocks the incoming peer queue. Save pickers are queued,
+duplicate finish/reoffer messages cannot save twice, and cancellation during a picker cannot
+mark the file completed afterward. Desktop export copies through a bounded buffer to a
+sibling temporary file, syncs and atomically replaces the destination. Failure/cancellation
+preserves an existing file. Android providers retain sequential bounded output and can leave
+a partial user-owned document when export fails.
+
+Static Estedad weights replace the WebKit-problematic variable font. The interface pass
+checks English/Persian, both themes and widths 360/390/768/1440; closed mobile navigation is
+hidden from keyboard focus. Font licenses are bundled and readable offline. Other fixes
+cover invalid/blocked saved settings, unsafe/overlong Unicode filenames without removing
+Persian ZWNJ, long escaped text, duplicate text acknowledgements and pending-message retry.
+
+Universal Android builds now use `scripts/build-android.py` to align, sign and verify both
+ABIs, SDK range, debugging state and 16 KiB ELF/ZIP alignment, with per-artifact provenance,
+certificate, size and SHA-256 reports. Release signing uses the stable key outside Git and
+environment password input. The first signed release built successfully at 15,106,316 bytes
+before the final WSS rebuild; current artifact reports supersede that intermediate build.
+Desktop package CI targets Linux x64, Windows x64 and macOS ARM64/x64 with checksums and
+an offline Windows WebView2 installer. Builds are candidates, not physical compatibility claims.
+
+Completed checks so far: 58 web tests, full Chromium transfer suites against Node and Rust
+coordinators (including 140 MiB, checksum, interruption/resume, decline and cancellation),
+Rust TLS/coordinator/storage tests and Clippy. LAN discovery also passes a real UDP socket
+test. The real Linux WebView probe passes raw and JSON IPC round trips with reconnection and
+private staging; the final pass additionally exercises native atomic export with the save
+picker stubbed to a permitted cache destination. Final artifact and probe results are recorded
+below when complete. Physical-device testing remains the last acceptance gate; Play Protect,
+store review and OS signing reputation cannot be approved by local builds.
+
+## December 7, 2026 — Android IPC failure from the physical preview
+
+The owner installed and launched the Android 12 preview and reported
+`Native file frames must use binary IPC.` during transfer. Tauri 2 always represents Android
+request bodies as JSON; its postMessage serializer converts the outgoing `Uint8Array` to a
+number array. The native adapter now accepts that array as well as desktop raw IPC, checks
+the frame length before allocation and rejects non-byte values. The TLS wire format is
+unchanged. Four Rust regression tests pass, including Persian control text and byte/size
+validation. The 37 web tests and Tauri Clippy checks also pass.
+
+The real Linux WebKitGTK probe passed with both raw IPC and Tauri's actual JSON fallback.
+Each run transferred 2 MiB in 128 chunks, interrupted the TLS connection at 1 MiB, resumed,
+verified the SHA-256 and comparison codes, read back private disk staging and removed it.
+The JSON report confirms `jsonIpcFallback: true`; its SHA-256 matches the raw run:
+`1e075c8d478ad21844e33e830a695ef03a4d2488b69ee275bd8947618bb1be1e`.
+Both reports are collected by CI; the Rust IPC unit tests are also part of the desktop job.
+
+The desktop window previously reopened an executable older than the Persian fixes.
+The local launcher now rejects a stale binary. Browser inspection confirms the bundled
+Estedad font, RTL direction and normal heading letter spacing in Persian.
+
+Release signing can use a stable key supplied through environment variables. Debug and JNI
+debugging are explicitly disabled for release builds. See [release signing](ANDROID_RELEASE.md)
+for key handling, signature changes and the external Play Protect review requirement.
+Physical transfers and Play Protect behavior on the rebuilt APKs still need retesting.
+
 ## December 7, 2026 — Pairing and Android preview fixes
 
 - Pairing now requires a reachable device address together with the short code; Persian and

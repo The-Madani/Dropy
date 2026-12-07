@@ -48,8 +48,9 @@ The interface ships inside the app. **PWA is not part of the product.**
 > **v0.1.0 · Development preview.** The transfer engine and browser harness work. An embedded
 > Rust coordinator is wired into the Tauri host, and the Linux executable launches offline.
 > A direct Rust/TLS transport now bypasses its WebKitGTK runtime's missing WebRTC APIs.
-> Installers, Android storage, automatic discovery and physical-device compatibility are still
-> being validated. [Native gate findings](docs/NATIVE_TRANSPORT.md) · [Progress log](docs/PROGRESS.md)
+> Native receive storage, opt-in network discovery and package build workflows are implemented;
+> installation and physical-device compatibility remain to be validated.
+> [Native gate findings](docs/NATIVE_TRANSPORT.md) · [Readiness](docs/RELEASE_READINESS.md)
 
 **Implemented and exercised in automated tests**
 
@@ -65,14 +66,15 @@ The interface ships inside the app. **PWA is not part of the product.**
   origin checks and automatic shutdown. No Node.js dependency inside that service.
 - An in-app connection adapter and invitations carrying a local device address. No public
   site is needed to resolve the invitation.
+- Private native staging, queued save pickers and atomic desktop file replacement after verification.
+- Opt-in local UDP discovery and refreshing host addresses after network changes.
 
-**Still being built**
+**Remaining validation and limits**
 
-- Installable desktop packages and the Android APK; no validated downloads are available yet.
+- Install and exercise the desktop packages and signed universal ARM32/ARM64 Android APK.
 - Full native two-device approval, cancellation and resume validation across supported platforms.
-- Android's native document-provider storage and real-device transfer tests.
-- Automatic local device discovery. Current presence lists show devices on the same coordinator.
-- Authenticated, encrypted native connection setup; current local signaling is plain WebSocket.
+- Exercise Android's document-provider storage, permissions and offline/hotspot transfers.
+- Validate certificate-pinned WSS connection setup, QR pins and manual/discovery trust on first use.
 
 The product target is app ↔ app. The browser code remains a development/test harness; a local
 guest web interface is only a possible later feature. [See the delivery plan →](docs/ROADMAP.md)
@@ -84,7 +86,7 @@ guest web interface is only a possible later feature. [See the delivery plan →
 | Linux         | AppImage, `.deb`, `.rpm` — initially x64 | Native TLS implemented; physical-device gate pending |
 | Windows       | `.exe` and `.msi` — initially x64        | Tauri source; native validation pending              |
 | macOS         | `.dmg` for Apple Silicon and Intel       | Tauri source; native validation pending              |
-| Android       | Standalone `.apk` — initially ARM64      | Native bring-up in progress; no APK validated        |
+| Android       | Universal ARM32/ARM64 `.apk`, API 24+    | Signing/build verification; physical retest pending  |
 | iPhone / iPad | Native iOS app                           | Later; outside the first release                     |
 
 The first release targets **desktop ↔ desktop**, **Android ↔ desktop** and
@@ -101,14 +103,16 @@ The native connection path currently being built is deliberately explicit:
 
 1. Open Dropy on two devices on the same local network.
 2. One app hosts its embedded coordinator automatically. Find its address in **Connection guide**.
-3. On the other app, enter that address in **Settings → Local connection** and save it.
-4. Enter the host's pairing code, or scan its invitation inside Dropy. Accept the request and
+3. On the other app, choose **Add device** and enter the host's address and pairing code,
+   or scan its invitation inside Dropy. Optional **Find devices on this network** in Settings
+   finds nearby hosts automatically.
+4. Accept the connection request and
    compare the six-digit verification code on both screens.
 5. Choose files. The recipient approves them before any contents are sent.
 
 **No camera?** Use the local address and pairing code. A short code identifies an invitation
-after reaching the host; it cannot discover an unknown host by itself. Automatic discovery
-will simplify this flow later.
+after reaching the host; it cannot discover an unknown host by itself. Discovery remains
+optional and address/code pairing works when local broadcasts are filtered.
 
 Guest-network isolation and firewalls can block direct connections. Hotspots need separate
 device testing. Bluetooth, USB, Wi-Fi Direct and transfers between unrelated internet
@@ -209,16 +213,17 @@ docs/                    Roadmap, architecture, native guide and real screenshot
 
 ## Privacy and practical limits
 
-- Native file transport uses TLS 1.3; browser transfers use WebRTC/DTLS. Compare
-  verification codes. Native local signaling is not encrypted yet. Use a trusted network.
+- Native connection setup and file transport use TLS 1.3; browser transfers use WebRTC/DTLS.
+  QR invitations pin the coordinator certificate. Manual/discovery first contact uses trust
+  on first use; compare the security codes before sending sensitive files.
 - The coordinator sees device names, invitations and connection candidates, not file bytes
   or text contents. Its state is in memory and it does not log payloads.
 - Keep both apps open. Resume survives some interruptions in the same live session, not
   closing/reloading the app or losing its file handle.
 - Browser reception uses temporary OPFS storage when supported, otherwise **128 MiB total**
   retained memory. Saving is a separate action; dismissing removes the temporary copy.
-- The current desktop save adapter can leave partial files after cancellation and can
-  truncate an existing selected destination. Safe finalization is part of the remaining work.
+- Desktop saves use a temporary sibling and atomic replacement. Android document providers
+  receive a bounded sequential copy; a provider error can leave a partial user-owned document.
 - History stores metadata locally, capped at 200 records. Text contents remain in session memory.
 
 <details>

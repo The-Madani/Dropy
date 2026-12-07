@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { save } from '@tauri-apps/plugin-dialog';
+import { invoke } from '@tauri-apps/api/core';
 import { open, remove, type FileHandle } from '@tauri-apps/plugin-fs';
 import { makeNativeSink } from '../../apps/web/src/services/native-storage';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-fs', () => ({
   BaseDirectory: { AppCache: 16 },
   SeekMode: { Start: 0 },
@@ -156,5 +158,42 @@ describe('native receive storage', () => {
     const sink = await makeNativeSink(metadata(1));
     await expect(sink.write(new Uint8Array([1]).buffer, 0)).rejects.toThrow('write');
     await sink.abort();
+  });
+
+  it('queues document pickers while completed files wait to export', async () => {
+    const handles = Array.from({ length: 4 }, () => memoryFile(0).handle);
+    for (const handle of handles) {
+      vi.mocked(open).mockResolvedValueOnce(handle as unknown as FileHandle);
+    }
+    let choose!: (path: string) => void;
+    vi.mocked(save)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            choose = resolve;
+          }),
+      )
+      .mockResolvedValueOnce('content://documents/second');
+    const first = await makeNativeSink(metadata(0));
+    const second = await makeNativeSink(metadata(0));
+    const exporting = [first.finish(), second.finish()];
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(open).toHaveBeenCalledTimes(2);
+    choose('content://documents/first');
+    await Promise.all(exporting);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenCalledTimes(4);
+  });
+  it('uses atomic native export for desktop paths without truncating the destination through IPC', async () => {
+    setup(0);
+    vi.mocked(save).mockResolvedValue('/home/test/received.txt');
+    const sink = await makeNativeSink(metadata(0));
+    await sink.finish();
+    expect(invoke).toHaveBeenCalledWith('native_export_receive', {
+      id: expect.any(String),
+      destination: '/home/test/received.txt',
+    });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledOnce();
   });
 });

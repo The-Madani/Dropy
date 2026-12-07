@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+const origin = `http://127.0.0.1:${process.env.DROPY_NATIVE_E2E_PORT ?? '5173'}`;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -7,7 +8,7 @@ export default defineConfig({
   workers: 1,
   outputDir: 'test-results/native-core',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: origin,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH },
@@ -15,7 +16,7 @@ export default defineConfig({
   projects: [{ name: 'chromium-rust-coordinator', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'node scripts/native-e2e.mjs',
-    url: 'http://127.0.0.1:5173',
+    url: origin,
     reuseExistingServer: false,
     timeout: 120000,
   },

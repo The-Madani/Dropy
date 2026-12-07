@@ -252,3 +252,18 @@ test('fits mobile, tablet and desktop without horizontal overflow or runtime err
   }
   expect(errors).toEqual([]);
 });
+
+test('keeps the closed mobile navigation out of keyboard focus and opens it on request', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.sidebar')).toBeHidden();
+  const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await page.getByRole('button', { name: 'Close navigation', exact: true }).click();
+  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+});

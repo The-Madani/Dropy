@@ -85,10 +85,14 @@
           'دعوت کامل نیست. از دستگاه دیگر لینک تازه بگیرید.';
       }
       const credential = new URLSearchParams(location.hash.slice(1)).get('pair') || '';
-      if (/^(?:[a-f0-9]{64}|\d{8})$/.test(credential)) {
+      const pin = new URLSearchParams(location.hash.slice(1)).get('pin') || '';
+      if (/^(?:[a-f0-9]{64}|\d{8})$/.test(credential) && (!pin || /^[a-f0-9]{64}$/.test(pin))) {
         const invitation = new URL('dropy://pair');
         invitation.searchParams.set('origin', location.origin);
-        invitation.hash = new URLSearchParams({ pair: credential }).toString();
+        invitation.hash = new URLSearchParams({
+          pair: credential,
+          ...(pin ? { pin } : {}),
+        }).toString();
         document.getElementById('open').href = invitation.href;
         document.getElementById('open').hidden = false;
         document.getElementById('fallback').hidden = false;

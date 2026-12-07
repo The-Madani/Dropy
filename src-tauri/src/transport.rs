@@ -1,10 +1,11 @@
 use std::{
+    borrow::Cow,
     collections::HashMap,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use dropy_transport::{Identity, Message, Peer, Signal};
+use dropy_transport::{Identity, Message, Peer, Signal, MAX_FRAME_SIZE};
 use tauri::{
     ipc::{InvokeBody, Request, Response},
     State,
@@ -87,11 +88,34 @@ pub async fn native_peer_send(
         .and_then(|value| value.to_str().ok())
         .ok_or("The native peer header is missing.")?;
     let peer = peers.get(id)?;
-    let packet = match request.body() {
-        InvokeBody::Raw(bytes) => bytes.clone(),
-        _ => return Err("Native file frames must use binary IPC.".into()),
-    };
+    let packet = ipc_packet(request.body())?;
     peer.send(Message::from_packet(&packet)?).await
+}
+
+fn ipc_packet(body: &InvokeBody) -> Result<Cow<'_, [u8]>, String> {
+    let size = match body {
+        InvokeBody::Raw(bytes) => bytes.len(),
+        InvokeBody::Json(serde_json::Value::Array(bytes)) => bytes.len(),
+        _ => return Err("The native IPC frame must contain bytes.".into()),
+    };
+    if size == 0 || size > MAX_FRAME_SIZE + 1 {
+        return Err("The native message exceeds the frame limit.".into());
+    }
+    match body {
+        InvokeBody::Raw(bytes) => Ok(Cow::Borrowed(bytes)),
+        // Android's Tauri postMessage bridge serializes Uint8Array as a JSON array.
+        // Desktop also uses this path when custom-protocol IPC is unavailable.
+        InvokeBody::Json(serde_json::Value::Array(bytes)) => bytes
+            .iter()
+            .map(|byte| {
+                byte.as_u64()
+                    .and_then(|value| u8::try_from(value).ok())
+                    .ok_or_else(|| "The native IPC frame contains an invalid byte.".into())
+            })
+            .collect::<Result<Vec<u8>, String>>()
+            .map(Cow::Owned),
+        _ => unreachable!(),
+    }
 }
 
 #[tauri::command]
@@ -105,4 +129,62 @@ pub fn native_peer_close(id: String, peers: State<'_, NativePeers>) -> Result<()
         peer.close();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn raw_and_android_json_ipc_decode_the_same_file_bytes() {
+        let bytes = vec![1, 0, 127, 128, 255];
+        for body in [
+            InvokeBody::Raw(bytes.clone()),
+            InvokeBody::Json(json!(bytes)),
+        ] {
+            assert_eq!(
+                Message::from_packet(&ipc_packet(&body).unwrap()).unwrap(),
+                Message::Binary(vec![0, 127, 128, 255])
+            );
+        }
+    }
+
+    #[test]
+    fn android_json_ipc_preserves_persian_control_messages() {
+        let text = "ارسال فایل فارسی";
+        let body = InvokeBody::Json(json!(Message::Text(text.into()).into_packet()));
+        assert_eq!(
+            Message::from_packet(&ipc_packet(&body).unwrap()).unwrap(),
+            Message::Text(text.into())
+        );
+    }
+
+    #[test]
+    fn ipc_rejects_invalid_bytes_and_body_shapes() {
+        for value in [
+            json!([1, -1]),
+            json!([1, 256]),
+            json!([1, 1.5]),
+            json!([1, "2"]),
+            json!([1, null]),
+            json!({"0": 1}),
+            json!(null),
+        ] {
+            assert!(ipc_packet(&InvokeBody::Json(value)).is_err());
+        }
+    }
+
+    #[test]
+    fn ipc_enforces_frame_limits_in_both_encodings() {
+        for size in [0, MAX_FRAME_SIZE + 1, MAX_FRAME_SIZE + 2] {
+            let bytes = vec![1; size];
+            for body in [
+                InvokeBody::Raw(bytes.clone()),
+                InvokeBody::Json(json!(bytes)),
+            ] {
+                assert_eq!(ipc_packet(&body).is_ok(), size == MAX_FRAME_SIZE + 1);
+            }
+        }
+    }
 }

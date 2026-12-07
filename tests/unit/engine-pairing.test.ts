@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { connectSignal } = vi.hoisted(() => ({ connectSignal: vi.fn() }));
-vi.mock('../../apps/web/src/services/signaling', () => ({ connectSignal }));
+vi.mock('../../apps/web/src/services/signaling', () => ({
+  connectSignal,
+  trustCoordinator: vi.fn(),
+}));
 vi.mock('../../apps/web/src/services/runtime', () => ({
   isNative: () => true,
   localRuntime: async () => ({
@@ -115,6 +118,38 @@ describe('native address and code pairing', () => {
     expect(sent.map((text) => JSON.parse(text))).toContainEqual({
       type: 'join',
       credential: '12345678',
+    });
+  });
+
+  it('requests a discovered host only after connecting to its coordinator', async () => {
+    let welcome!: (text: string) => void;
+    const sent: string[] = [];
+    connectSignal.mockImplementation(async (_origin, handlers) => {
+      welcome = handlers.message;
+      return {
+        isOpen: true,
+        send: async (text: string) => {
+          sent.push(text);
+        },
+        close: async () => {},
+      };
+    });
+    const { DropyEngine } = await import('../../apps/web/src/services/engine');
+    const engine = new DropyEngine();
+    engine.requestNearby({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Phone',
+      kind: 'phone',
+      origin: 'http://192.168.43.1:40001',
+    });
+    await vi.waitFor(() => expect(welcome).toBeTypeOf('function'));
+    expect(sent.map((text) => JSON.parse(text).type)).not.toContain('request');
+    welcome(
+      JSON.stringify({ type: 'welcome', resume: 'new', device: { id: 'second' }, discovery: true }),
+    );
+    expect(sent.map((text) => JSON.parse(text))).toContainEqual({
+      type: 'request',
+      target: '11111111-1111-4111-8111-111111111111',
     });
   });
 });
