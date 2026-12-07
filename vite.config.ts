@@ -16,6 +16,8 @@ export default defineConfig({
   build: {
     outDir: '../../dist',
     emptyOutDir: true,
+    // Keep fonts as local files: font-src 'self' intentionally excludes data URLs.
+    assetsInlineLimit: (filePath) => (/\.(woff2?|ttf|otf)$/i.test(filePath) ? false : undefined),
     // Android 12 shipped with Chromium 95; do not emit newer JavaScript syntax.
     target: ['chrome95', 'safari15'],
   },

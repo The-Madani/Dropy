@@ -8,6 +8,11 @@ source revision and retain the existing Android debug and release signing identi
 The candidate's verification reports record completed checks and package hashes.
 No Android phone is attached through ADB; physical Android validation remains open.
 
+The production browser review found that Vite inlined a small Manrope subset into
+CSS, where `font-src 'self'` rejected its data URL. Font assets now remain local
+files without relaxing the content security policy. The multilingual startup
+scenario also rejects CSP console errors after font loading.
+
 ## December 7, 2026 — Android interaction and desktop UX correction
 
 The owner reported Android zoom/accidental exit, hard-to-find approvals and sent

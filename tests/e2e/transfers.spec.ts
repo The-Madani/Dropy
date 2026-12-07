@@ -54,6 +54,12 @@ async function offer(a: Page, files: { name: string; mimeType: string; buffer: B
   await a.getByRole('dialog').getByRole('button', { name: 'Send files', exact: true }).click();
 }
 test('starts in English with honest empty states and a responsive dark mode', async ({ page }) => {
+  const securityErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('Content Security Policy')) {
+      securityErrors.push(message.text());
+    }
+  });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Transfer files', exact: true })).toBeVisible();
   await expect(page.getByText('Your files will appear here')).toBeVisible();
@@ -69,6 +75,10 @@ test('starts in English with honest empty states and a responsive dark mode', as
   await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  expect(securityErrors).toEqual([]);
 });
 test('explains an unavailable WebView transport without offering a broken invitation', async ({
   page,
