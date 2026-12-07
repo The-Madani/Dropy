@@ -23,7 +23,7 @@ or creating an installer does not establish operating-system compatibility.
 - Desktop package workflow for Linux x64, Windows x64 and macOS ARM64/x64, with checksums.
   Windows installers carry the offline WebView2 installer.
 
-See [progress](PROGRESS.md) for completed checks and [device testing](ANDROID_TESTING.md)
+See [desktop packages](DESKTOP_PACKAGES.md), [progress](PROGRESS.md) for completed checks and [device testing](ANDROID_TESTING.md)
 for the final test matrix. Exact APK provenance and binary checks travel with each artifact.
 
 ## Product limits

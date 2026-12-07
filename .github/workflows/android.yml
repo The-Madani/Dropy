@@ -25,16 +25,19 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: npm ci
+      - name: Test preview signing on a fresh key directory
+        run: python3 -m unittest discover -s tests -p test_android_build.py
       - name: Build Android 7+ ARM32 and ARM64 preview
         shell: bash
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
-          python3 -u scripts/build-android.py --kind debug 2>&1 | tee android-build.log
+          mkdir -p .cache
+          python3 -u scripts/build-android.py --kind debug 2>&1 | tee .cache/android-build.log
       - name: Report Android build failure
         if: failure()
         run: |
-          if [[ -f android-build.log ]]; then
-            details="$(tail -n 70 android-build.log)"
+          if [[ -f .cache/android-build.log ]]; then
+            details="$(tail -n 18 .cache/android-build.log)"
             details="${details//'%'/'%25'}"
             details="${details//$'\r'/'%0D'}"
             details="${details//$'\n'/'%0A'}"
@@ -44,7 +47,7 @@ jobs:
         if: always()
         with:
           name: dropy-android-build-log
-          path: android-build.log
+          path: .cache/android-build.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:

@@ -84,14 +84,16 @@ guest web interface is only a possible later feature. [See the delivery plan →
 | Platform      | Intended output                          | Current status                                       |
 | ------------- | ---------------------------------------- | ---------------------------------------------------- |
 | Linux         | AppImage, `.deb`, `.rpm` — initially x64 | Native TLS implemented; physical-device gate pending |
-| Windows       | `.exe` and `.msi` — initially x64        | Tauri source; native validation pending              |
-| macOS         | `.dmg` for Apple Silicon and Intel       | Tauri source; native validation pending              |
+| Windows       | `.exe` and `.msi` — initially x64        | CI packages built; physical validation pending       |
+| macOS         | `.dmg` for Apple Silicon and Intel       | CI packages built; physical validation pending       |
 | Android       | Universal ARM32/ARM64 `.apk`, API 24+    | Signing/build verification; physical retest pending  |
 | iPhone / iPad | Native iOS app                           | Later; outside the first release                     |
 
 The first release targets **desktop ↔ desktop**, **Android ↔ desktop** and
 **Android ↔ Android**. Phone-to-phone use must not require a computer. These are support
 goals, not a claim that every combination has passed physical testing.
+
+[Desktop packages and reproducible builds →](docs/DESKTOP_PACKAGES.md)
 
 GitHub Releases will be the first download channel. AUR, WinGet and Homebrew follow stable
 platform packages. npm is not required for ordinary app users. Downloads and updates may

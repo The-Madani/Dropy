@@ -28,6 +28,9 @@ Release builds disable Java and JNI debugging and use the optimized Rust release
 The build script reads passwords through environment variables, keeps them out of command
 arguments and requires all signing variables for a distributable release. It writes the
 APK, checksum, certificate and SDK/alignment verification report to `artifacts/android/`.
+Preview builds create `~/.android/debug.keystore` with the JDK's `keytool` if it is absent,
+then reuse that key for post-alignment signing. An existing key is preserved. CI checks
+fresh key creation and repeated-build reuse before assembling the universal preview.
 Verify the resulting APK with `apksigner verify --verbose --print-certs`, inspect the
 manifest's minimum SDK and debuggable flag, and run `zipalign -c -P 16 4`. Align an APK
 before signing it; changing its ZIP layout after signing invalidates the signature.

@@ -10,14 +10,26 @@ command rejects a destination without that grant. Ordinary builds keep the syste
 
 Both nine-scenario Chromium transfer suites passed again against the Node and Rust
 coordinators, including the 140 MiB transfer, SHA-256 verification, interruption/resume,
-rejection and cancellation. Native-core/transport tests and Clippy also pass. The earlier
-desktop package workflow completed for Linux, Windows and both macOS architectures.
+rejection and cancellation. All 58 web unit tests, native-core/transport tests and Clippy
+pass. The real Linux WebView probe passes both raw and Android-compatible JSON IPC,
+including reconnection, private staging, atomic export and rejection of unselected paths.
+The [hosted checks](https://github.com/The-Madani/Dropy/actions/runs/47806081935) and
+[desktop packages](https://github.com/The-Madani/Dropy/actions/runs/47806081942) also pass
+for `ccaed48`, including Windows and both macOS architectures.
 
 Android CI now retains the complete build log and adds its final diagnostic lines to a
 failure annotation. The build script prints captured SDK/signing-tool output on failure,
-so an exception cannot hide the underlying tool error. Local formatting excludes Gradle's
-generated cache. Final probe, clean-checkout Android and CI results are recorded after
-completion; physical-device testing remains pending.
+so an exception cannot hide the underlying tool error. This identified the remaining
+Android failure: APK assembly succeeded, but the post-alignment signer assumed that Gradle
+had created `~/.android/debug.keystore`. The script now creates that key before a preview
+build if absent and preserves an existing key. A real-JDK regression test exercises fresh
+key creation, certificate export and repeated-build key preservation. Release keys remain
+outside the repository. Local formatting excludes Gradle's generated cache.
+
+The [desktop package guide](DESKTOP_PACKAGES.md) lists every platform artifact, checksums,
+offline runtime prerequisites and reproduction commands. Final Android and artifact results
+are recorded after completion; physical-device testing remains pending until development
+and automated package verification finish for every first-release platform.
 
 ## December 7, 2026 — Preparation before final physical testing
 
