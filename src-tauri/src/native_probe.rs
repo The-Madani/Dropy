@@ -9,6 +9,7 @@ use std::{
 use javascriptcore::ValueExt;
 use serde_json::{json, Value};
 use tauri::{webview::PageLoadEvent, Manager};
+use tauri_plugin_fs::FsExt;
 use webkit2gtk::{glib, WebViewExt};
 
 const PROBE: &str = r#"(() => {
@@ -48,6 +49,16 @@ pub fn attach(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
             return;
         }
         let app = webview.app_handle().clone();
+        // The save dialog normally grants this dynamic scope. The opt-in probe
+        // grants only its own output file in the isolated app-cache profile.
+        if let Err(error) = app.path().app_cache_dir().and_then(|cache| {
+            app.fs_scope()
+                .allow_file(cache.join("dropy-receive/native-probe.exported"))
+        }) {
+            eprintln!("Could not grant the probe export destination: {error}");
+            app.exit(1);
+            return;
+        }
         let completed = completed.clone();
         if let Err(error) = webview.with_webview(move |platform| {
             let view = platform.inner();

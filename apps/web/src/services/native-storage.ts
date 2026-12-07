@@ -36,7 +36,7 @@ async function writeAll(handle: FileHandle, bytes: Uint8Array) {
   }
 }
 
-export async function makeNativeSink(file: FileMeta): Promise<Sink> {
+export async function makeNativeSink(file: FileMeta, pickDestination = save): Promise<Sink> {
   await mkdir(directory, { ...options, recursive: true });
   const id = crypto.randomUUID();
   const path = `${directory}/${id}.part`;
@@ -96,7 +96,7 @@ export async function makeNativeSink(file: FileMeta): Promise<Sink> {
           }
           // The engine checks SHA-256 before calling finish. Do not touch the user's
           // document until then; Android providers need not support seeking.
-          const destination = await save({
+          const destination = await pickDestination({
             defaultPath: safeName(file.name),
             title: 'Save received file',
           });

@@ -1,5 +1,24 @@
 # Development progress
 
+## December 7, 2026 — Native export probe and build diagnostics
+
+The atomic-export probe now supplies its save picker through the receive-storage adapter,
+instead of attempting to overwrite Tauri's read-only IPC function. The opt-in Linux probe
+grants exactly one output file inside its isolated cache profile, matching the dynamic
+grant normally made by the system save dialog. It also checks that the native export
+command rejects a destination without that grant. Ordinary builds keep the system picker.
+
+Both nine-scenario Chromium transfer suites passed again against the Node and Rust
+coordinators, including the 140 MiB transfer, SHA-256 verification, interruption/resume,
+rejection and cancellation. Native-core/transport tests and Clippy also pass. The earlier
+desktop package workflow completed for Linux, Windows and both macOS architectures.
+
+Android CI now retains the complete build log and adds its final diagnostic lines to a
+failure annotation. The build script prints captured SDK/signing-tool output on failure,
+so an exception cannot hide the underlying tool error. Local formatting excludes Gradle's
+generated cache. Final probe, clean-checkout Android and CI results are recorded after
+completion; physical-device testing remains pending.
+
 ## December 7, 2026 — Preparation before final physical testing
 
 The owner requested completing version-one development before asking for another phone

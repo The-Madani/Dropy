@@ -85,6 +85,7 @@ for (const jsonIpc of [false, true]) {
     report.startupPassed !== true ||
     report.nativeTransferPassed !== true ||
     report.webview?.nativeTransfer?.atomicExportVerified !== true ||
+    report.webview?.nativeTransfer?.unselectedDestinationRejected !== true ||
     (jsonIpc && report.webview?.nativeTransfer?.jsonIpcFallback !== true)
   ) {
     throw new Error('The native application did not complete its startup and transfer checks.');

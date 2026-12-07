@@ -8,13 +8,21 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import zipfile
 
 
 def run(*args, capture=False):
-    return subprocess.run(
-        [str(arg) for arg in args], cwd=ROOT, check=True, text=True, capture_output=capture
-    ).stdout
+    try:
+        return subprocess.run(
+            [str(arg) for arg in args], cwd=ROOT, check=True, text=True, capture_output=capture
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        if capture:
+            for output in (error.stdout, error.stderr):
+                if output:
+                    print(output, file=sys.stderr, end="" if output.endswith("\n") else "\n")
+        raise
 
 
 def elf_load_alignments(data):
