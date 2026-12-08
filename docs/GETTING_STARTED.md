@@ -49,10 +49,10 @@ Download and install **`dropy-android7plus-release.apk`**. It supports ARM32 and
 
 ## 2. Verify the download
 
-The release includes `SHA256SUMS`. Compare the checksum for your exact filename before installing. On Linux, if you downloaded all the release assets into the same folder, run:
+The release includes `SHA256SUMS`. Save it beside your downloaded installer. On Linux, this checks the files you downloaded and skips the other platforms:
 
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
 ```
 
 On Windows, calculate a file's hash with PowerShell and compare it with the matching line in `SHA256SUMS`:

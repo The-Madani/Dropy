@@ -1,3 +1,5 @@
+<div dir="rtl" align="right">
+
 <div align="center">
 
 <picture>
@@ -74,12 +76,16 @@
 <h2 id="verify-download" dir="rtl" align="right">بررسی فایل دریافت‌شده</h2>
 
 <p dir="rtl" align="right">
-فایل‌های انتشار همراه <code dir="ltr">SHA256SUMS</code> هستند. اگر بسته و فایل <span dir="ltr">checksum</span> را در یک پوشه گذاشتی، در لینوکس اجرا کن:
+فایل‌های انتشار همراه <code dir="ltr">SHA256SUMS</code> هستند. آن را کنار بستهٔ دانلودشده بگذار و در لینوکس دستور زیر را اجرا کن؛ فایل‌های دانلودنشده نادیده گرفته می‌شوند:
 </p>
 
+<div dir="ltr" align="left">
+
 ```sh
-sha256sum -c SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
 ```
+
+</div>
 
 <p dir="rtl" align="right">
 در ویندوز می‌توانی مقدار فایل را با دستور <code dir="ltr">Get-FileHash</code> بررسی و با خط هم‌نام در <code dir="ltr">SHA256SUMS</code> مقایسه کنی. اگر <span dir="ltr">checksum</span> یکسان نبود، فایل را نصب نکن.
@@ -147,6 +153,8 @@ sha256sum -c SHA256SUMS
 
 محیط مرورگری برای توسعه و تست خودکار است، نه نسخهٔ بومی. راهنمای [توسعهٔ بومی](docs/NATIVE_DEVELOPMENT.md)، [تست اندروید](docs/ANDROID_TESTING.md) و [بسته‌های دسکتاپ](docs/DESKTOP_PACKAGES.md) جزئیات فنی را دارند.
 
+<div dir="ltr" align="left">
+
 ```sh
 npm ci
 npm run dev
@@ -155,15 +163,17 @@ npm run build
 npm run test:e2e
 ```
 
+</div>
+
 تست خودکار شامل انتقال مرورگر به مرورگر، فایل ۱۴۰ مگابایتی و ادامه پس از قطع آزمایشی است؛ جای تست روی دستگاه واقعی را نمی‌گیرد.
 
 <h2 id="about" dir="rtl" align="right">دربارهٔ پروژه</h2>
 
 <ul dir="rtl" align="right">
   <li><b>نسخه:</b> ۰٫۱٫۰؛ نخستین انتشار عمومی.</li>
-  <li><b>هدف دانلود:</b> <span dir="ltr">Linux x64</b>، <span dir="ltr">Windows x64</b>، <span dir="ltr">macOS</b> برای اینتل و <span dir="ltr">Apple Silicon</b>، و اندروید ۷ به بالا برای <span dir="ltr">ARM32/ARM64</b>.</li>
-  <li><b>پشتیبانی نمی‌شود:</b> <span dir="ltr">iOS</b>، انتقال ابری و انتقال اینترنتی میان شبکه‌های جدا.</li>
-  <li><b>مجوز:</b> <a href="LICENSE"><span dir="ltr">GPL-3.0-only</b></a>.</li>
+  <li><b>هدف دانلود:</b> <span dir="ltr">Linux x64</span>، <span dir="ltr">Windows x64</span>، <span dir="ltr">macOS</span> برای اینتل و <span dir="ltr">Apple Silicon</span>، و اندروید ۷ به بالا برای <span dir="ltr">ARM32/ARM64</span>.</li>
+  <li><b>پشتیبانی نمی‌شود:</b> <span dir="ltr">iOS</span>، انتقال ابری و انتقال اینترنتی میان شبکه‌های جدا.</li>
+  <li><b>مجوز:</b> <a href="LICENSE"><span dir="ltr">GPL-3.0-only</span></a>.</li>
 </ul>
 
 <p dir="rtl" align="right">
@@ -176,8 +186,10 @@ npm run test:e2e
 
 <div align="center">
 
-**Dropy نرم‌افزار آزاد است.** وابستگی‌ها و فونت‌های <span dir="ltr">Manrope</span> و وزیرمتن مجوزهای خود را دارند.
+<p dir="rtl"><strong><span dir="ltr">Dropy</span> نرم‌افزار آزاد است.</strong> وابستگی‌ها و فونت‌های <span dir="ltr">Manrope</span> و وزیرمتن مجوزهای خود را دارند.</p>
 
 <sub>برای فاصلهٔ بین دستگاه‌های تو.</sub>
+
+</div>
 
 </div>
