@@ -15,20 +15,20 @@ No account. No cloud upload. No public server needed for a local transfer.
 [English](README.md) · [فارسی](README.fa.md)
 
 [![Checks](https://github.com/The-Madani/Dropy/actions/workflows/check.yml/badge.svg)](https://github.com/The-Madani/Dropy/actions/workflows/check.yml)
-[![Latest release](https://img.shields.io/github/v/release/The-Madani/Dropy?display_name=tag&style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
+[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-087f6d?style=flat-square)](LICENSE)
 
-[Download Dropy](https://github.com/The-Madani/Dropy/releases/latest) · [How it works](#how-it-works) · [Security and privacy](#security-and-privacy) · [Development](#development)
+[Install & get started](docs/GETTING_STARTED.md) · [How it works](#how-it-works) · [Security and privacy](#security-and-privacy) · [Development](#development)
 
 </div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workspace-en-dark.png" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/workspace-en-light.png" />
-  <img src="docs/assets/workspace-en-light.png" alt="Dropy's transfer workspace in English." width="1440" />
+  <img src="docs/assets/workspace-en-light.png" alt="The current Dropy transfer workspace in English, with an empty transfer list and no connected devices." width="1440" />
 </picture>
 
-<p align="center"><sub>Interface preview from the browser development harness, not a screenshot of the released native app. Transfers require a connected peer and recipient approval.</sub></p>
+<p align="center"><sub>Fresh screenshot of the current browser development interface, not the native release app. No sample transfers or live invitations are shown.</sub></p>
 
 ## The short version
 
@@ -42,7 +42,7 @@ download an installer; local pairing and transfers are designed to stay on your 
 
 ## Download
 
-Get the current public build from **[GitHub Releases](https://github.com/The-Madani/Dropy/releases/latest)**.
+Get the current build from **[GitHub Releases](https://github.com/The-Madani/Dropy/releases/latest)**.
 Choose the installer for your system:
 
 | Device              | Release asset                  | Notes                                                                                           |
@@ -53,8 +53,7 @@ Choose the installer for your system:
 | macOS Intel         | `x64.dmg`                      | For Intel Macs.                                                                                 |
 | Android 7+          | Universal `.apk`               | Supports ARM32 and ARM64. Install only the release-signed APK for normal use.                   |
 
-Release assets include SHA-256 checksums. Verify a downloaded file against `SHA256SUMS` before
-installing it.
+Release assets include SHA-256 checksums. See the **[installation and first-transfer guide](docs/GETTING_STARTED.md)** for setup steps and verification instructions.
 
 **Platform warnings:** Android may show an unknown-source or Play Protect review. Windows or
 macOS may warn because these packages are not signed with a store-verified publisher identity;

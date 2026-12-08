@@ -33,6 +33,25 @@ jobs:
           export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           mkdir -p .cache
           python3 -u scripts/build-android.py --kind debug 2>&1 | tee .cache/android-build.log
+      - name: Build unsigned Android 7+ ARM32 and ARM64 release APK
+        shell: bash
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          mkdir -p .cache
+          npm run android:build -- --ci --target aarch64 armv7 2>&1 | tee .cache/android-release-build.log
+      - name: Stage unsigned release APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          apks = list(Path('src-tauri/gen/android/app/build/outputs/apk/universal/release').glob('*.apk'))
+          if len(apks) != 1:
+              raise SystemExit(f'Expected exactly one universal release APK, found {len(apks)}')
+          output = Path('artifacts/android-release-unsigned')
+          output.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(apks[0], output / 'dropy-android7plus-unsigned.apk')
+          PY
       - name: Report Android build failure
         if: failure()
         run: |
@@ -42,6 +61,13 @@ jobs:
             details="${details//$'\r'/'%0D'}"
             details="${details//$'\n'/'%0A'}"
             echo "::error title=Android build failed::$details"
+          fi
+          if [[ -f .cache/android-release-build.log ]]; then
+            details="$(tail -n 18 .cache/android-release-build.log)"
+            details="${details//'%'/'%25'}"
+            details="${details//$'\r'/'%0D'}"
+            details="${details//$'\n'/'%0A'}"
+            echo "::error title=Android release build failed::$details"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -54,3 +80,9 @@ jobs:
           name: dropy-android-preview
           path: artifacts/android/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dropy-android-release-unsigned
+          path: artifacts/android-release-unsigned/
+          if-no-files-found: error
+          retention-days: 14
