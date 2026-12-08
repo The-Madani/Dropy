@@ -1,7 +1,7 @@
 <h1 dir="rtl" align="right">نصب و شروع سریع</h1>
 
 <p dir="rtl" align="right">
-نسخهٔ موردنظرت را از <strong><a href="https://github.com/The-Madani/Dropy/releases/latest">صفحهٔ انتشارهای <bdi dir="ltr">Dropy</bdi></a></strong> بگیر. <a href="GETTING_STARTED.md">راهنمای انگلیسی</a> هم در دسترس است.
+نسخهٔ موردنظرت را از <strong><a href="https://github.com/The-Madani/Dropy/releases/latest">صفحهٔ انتشارهای <span dir="ltr">Dropy</span></a></strong> بگیر. <a href="GETTING_STARTED.md">راهنمای انگلیسی</a> هم در دسترس است.
 </p>
 
 <h2 dir="rtl" align="right">پیش از شروع</h2>
@@ -14,11 +14,11 @@
 
 <h2 dir="rtl" align="right">۱. دانلود و نصب</h2>
 
-<h3 dir="rtl" align="right">لینوکس، معماری <bdi dir="ltr">x64</bdi></h3>
+<h3 dir="rtl" align="right">لینوکس، معماری <span dir="ltr">x64</span></h3>
 
 <p dir="rtl" align="right">یکی از بسته‌های صفحهٔ انتشار را بر اساس توزیعت انتخاب کن:</p>
 
-- <bdi dir="ltr"><strong>AppImage</strong></bdi>: پس از دانلود، اجازهٔ اجرا بده و فایل را باز کن:
+- <span dir="ltr"><strong>AppImage</strong></span>: پس از دانلود، اجازهٔ اجرا بده و فایل را باز کن:
 
   ```sh
   chmod +x Dropy_0.1.0_amd64.AppImage
@@ -31,7 +31,7 @@
   sudo apt install ./Dropy_0.1.0_amd64.deb
   ```
 
-- **فدورا و توزیع‌های مبتنی بر <bdi dir="ltr">RPM</bdi>:** فایل را با نصب‌کننده باز کن یا بنویس:
+- **فدورا و توزیع‌های مبتنی بر <span dir="ltr">RPM</span>:** فایل را با نصب‌کننده باز کن یا بنویس:
 
   ```sh
   sudo dnf install ./Dropy-0.1.0-1.x86_64.rpm
@@ -39,17 +39,17 @@
 
 <p dir="rtl" align="right">بسته‌های لینوکس به کتابخانهٔ سیستمی <code dir="ltr">WebKitGTK 4.1</code> نیاز دارند؛ ممکن است لازم باشد آن را از مخزن توزیعت نصب کنی.</p>
 
-<h3 dir="rtl" align="right">ویندوز، معماری <bdi dir="ltr">x64</bdi></h3>
+<h3 dir="rtl" align="right">ویندوز، معماری <span dir="ltr">x64</span></h3>
 
 <p dir="rtl" align="right">نصب‌کنندهٔ <code dir="ltr">exe</code> یا <code dir="ltr">msi</code> را دانلود و اجرا کن و مراحل را ادامه بده. بسته، محیط <code dir="ltr">WebView2</code> را هم دارد. چون گواهی ناشرِ موردتأیید فروشگاه ندارد، ویندوز ممکن است هشدار <code dir="ltr">SmartScreen</code> نشان بدهد؛ برای نصب، محافظت ویندوز را خاموش نکن.</p>
 
 <h3 dir="rtl" align="right">مک</h3>
 
-<p dir="rtl" align="right">فایل <code dir="ltr">dmg</code> مناسب دستگاهت را بگیر: <code dir="ltr">aarch64</code> برای مک‌های <bdi dir="ltr">Apple Silicon</bdi> و <code dir="ltr">x64</code> برای مک‌های اینتل. فایل را باز کن و برنامه را به پوشهٔ <bdi dir="ltr">Applications</bdi> بکش. این نسخه گواهی <bdi dir="ltr">Apple Developer ID</bdi> و تأیید <bdi dir="ltr">notarization</bdi> ندارد. اگر <bdi dir="ltr">macOS</bdi> جلوی اجرا را گرفت، <bdi dir="ltr">Gatekeeper</bdi> را خاموش نکن؛ از نسخهٔ امضاشده استفاده کن، اگر در دسترس بود.</p>
+<p dir="rtl" align="right">فایل <code dir="ltr">dmg</code> مناسب دستگاهت را بگیر: <code dir="ltr">aarch64</code> برای مک‌های <span dir="ltr">Apple Silicon</span> و <code dir="ltr">x64</code> برای مک‌های اینتل. فایل را باز کن و برنامه را به پوشهٔ <span dir="ltr">Applications</span> بکش. این نسخه گواهی <span dir="ltr">Apple Developer ID</span> و تأیید <span dir="ltr">notarization</span> ندارد. اگر <span dir="ltr">macOS</span> جلوی اجرا را گرفت، <span dir="ltr">Gatekeeper</span> را خاموش نکن؛ از نسخهٔ امضاشده استفاده کن، اگر در دسترس بود.</p>
 
 <h3 dir="rtl" align="right">اندروید ۷ به بالا</h3>
 
-<p dir="rtl" align="right">فقط فایل <strong><code dir="ltr">dropy-android7plus-release.apk</code></strong> را نصب کن. این <bdi dir="ltr">APK</bdi> برای پردازنده‌های <code dir="ltr">ARM32</code> و <code dir="ltr">ARM64</code> است و با کلید انتشار <bdi dir="ltr">Dropy</bdi> امضا شده. ممکن است اندروید اجازهٔ نصب از فایل‌منیجر یا مرورگر را بخواهد؛ <bdi dir="ltr">Play Protect</bdi> هم ممکن است ناشر ناشناس را بررسی کند. پیش‌نمایش <code dir="ltr">debug</code> را به‌جای نسخهٔ انتشار نصب نکن و <bdi dir="ltr">Play Protect</bdi> را خاموش نکن.</p>
+<p dir="rtl" align="right">فقط فایل <strong><code dir="ltr">dropy-android7plus-release.apk</code></strong> را نصب کن. این <span dir="ltr">APK</span> برای پردازنده‌های <code dir="ltr">ARM32</code> و <code dir="ltr">ARM64</code> است و با کلید انتشار <span dir="ltr">Dropy</span> امضا شده. ممکن است اندروید اجازهٔ نصب از فایل‌منیجر یا مرورگر را بخواهد؛ <span dir="ltr">Play Protect</span> هم ممکن است ناشر ناشناس را بررسی کند. پیش‌نمایش <code dir="ltr">debug</code> را به‌جای نسخهٔ انتشار نصب نکن و <span dir="ltr">Play Protect</span> را خاموش نکن.</p>
 
 <h2 dir="rtl" align="right">۲. بررسی فایل دانلودشده</h2>
 
@@ -59,7 +59,7 @@
 sha256sum -c SHA256SUMS
 ```
 
-<p dir="rtl" align="right">در ویندوز مقدار فایل را با <bdi dir="ltr">PowerShell</bdi> بگیر و با خط هم‌نام در <code dir="ltr">SHA256SUMS</code> مقایسه کن:</p>
+<p dir="rtl" align="right">در ویندوز مقدار فایل را با <span dir="ltr">PowerShell</span> بگیر و با خط هم‌نام در <code dir="ltr">SHA256SUMS</code> مقایسه کن:</p>
 
 ```powershell
 Get-FileHash .\Dropy_0.1.0_x64-setup.exe -Algorithm SHA256
@@ -71,7 +71,7 @@ Get-FileHash .\Dropy_0.1.0_x64-setup.exe -Algorithm SHA256
 
 <ol dir="rtl" align="right">
   <li>برنامه را روی هر دو دستگاه باز کن و مطمئن شو در یک شبکهٔ محلی هستند.</li>
-  <li>در دستگاه میزبان، بخش «افزودن دستگاه ← <bdi dir="ltr">QR</bdi> این دستگاه» را باز کن.</li>
+  <li>در دستگاه میزبان، بخش «افزودن دستگاه ← <span dir="ltr">QR</span> این دستگاه» را باز کن.</li>
   <li>در دستگاه دوم دعوت را داخل برنامه اسکن کن. اگر دوربین در دسترس نیست، آدرس محلی و کد اتصال میزبان را وارد کن. کشف خودکار شبکه اختیاری است.</li>
   <li>درخواست اتصال را در دستگاه میزبان بپذیر.</li>
   <li>کد امنیتی شش‌رقمی هر دو صفحه را مقایسه کن. اگر کدها یکسان نیستند، قطع کن و دوباره جفت شو.</li>
@@ -87,7 +87,7 @@ Get-FileHash .\Dropy_0.1.0_x64-setup.exe -Algorithm SHA256
 
 <ul dir="rtl" align="right">
   <li>بررسی کن هر دو دستگاه در یک شبکه باشند؛ وای‌فای مهمان ممکن است دستگاه‌ها را از هم جدا کند.</li>
-  <li>تنظیمات <bdi dir="ltr">VPN</bdi> و فایروال را بررسی کن. اگر سیستم پرسید، ارتباط برنامه را در شبکهٔ خصوصی مجاز کن.</li>
+  <li>تنظیمات <span dir="ltr">VPN</span> و فایروال را بررسی کن. اگر سیستم پرسید، ارتباط برنامه را در شبکهٔ خصوصی مجاز کن.</li>
   <li>اگر کشف شبکه یا اسکن دعوت کار نکرد، آدرس محلی و کد میزبان را وارد کن.</li>
   <li>هنگام جفت‌شدن و انتقال، هر دو برنامه را باز نگه دار.</li>
   <li>سرعت فایل بزرگ به کیفیت وای‌فای، تداخل، توان دستگاه و فضای ذخیره‌سازی وابسته است. اترنت یا شبکهٔ خلوت‌تر ممکن است کمک کند.</li>
@@ -96,5 +96,5 @@ Get-FileHash .\Dropy_0.1.0_x64-setup.exe -Algorithm SHA256
 <h2 dir="rtl" align="right">محدودیت‌های مهم</h2>
 
 <p dir="rtl" align="right">
-فایل‌ها مستقیم در شبکهٔ محلی جابه‌جا می‌شوند و فضای ابری یا انتقال‌دهندهٔ اینترنتی وجود ندارد. ادامهٔ انتقال فقط در همان نشستِ باز ممکن است و با بستن یا راه‌اندازی دوبارهٔ برنامه ادامه پیدا نمی‌کند. اگر ذخیره‌سازی در اندروید شکست بخورد، ارائه‌دهندهٔ اسناد ممکن است فایل ناقصی باقی بگذارد. بسته و تست خودکار، سازگاری با همهٔ دستگاه‌ها را تضمین نمی‌کنند؛ بستهٔ مک تأیید رسمی <bdi dir="ltr">notarization</bdi> ندارد و بستهٔ ویندوز گواهی ناشر موردتأیید فروشگاه ندارد.
+فایل‌ها مستقیم در شبکهٔ محلی جابه‌جا می‌شوند و فضای ابری یا انتقال‌دهندهٔ اینترنتی وجود ندارد. ادامهٔ انتقال فقط در همان نشستِ باز ممکن است و با بستن یا راه‌اندازی دوبارهٔ برنامه ادامه پیدا نمی‌کند. اگر ذخیره‌سازی در اندروید شکست بخورد، ارائه‌دهندهٔ اسناد ممکن است فایل ناقصی باقی بگذارد. بسته و تست خودکار، سازگاری با همهٔ دستگاه‌ها را تضمین نمی‌کنند؛ بستهٔ مک تأیید رسمی <span dir="ltr">notarization</span> ندارد و بستهٔ ویندوز گواهی ناشر موردتأیید فروشگاه ندارد.
 </p>
