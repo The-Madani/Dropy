@@ -42,7 +42,7 @@ export async function runNativeTransportProbe(jsonIpc = false) {
   const codes: string[] = [];
   const bytes = Uint8Array.from({ length: 2 * 1024 * 1024 }, (_, index) => index % 251);
   const file = new File([bytes], 'dropy-native-probe.bin');
-  const reconnectOffset = file.size / 2;
+  const reconnectOffset = Math.floor(file.size / 2 / CHUNK_SIZE) * CHUNK_SIZE;
   let expectedInterruption = false;
   const id = crypto.randomUUID();
   let transferStarted = 0;
@@ -135,8 +135,9 @@ export async function runNativeTransportProbe(jsonIpc = false) {
       transferStarted = performance.now();
       const sendRange = async (start: number, end: number) => {
         for (let offset = start; offset < end; offset += CHUNK_SIZE) {
+          const chunkEnd = Math.min(offset + CHUNK_SIZE, end);
           await first.send(
-            encodeChunk(id, offset, await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()),
+            encodeChunk(id, offset, await file.slice(offset, chunkEnd).arrayBuffer()),
           );
         }
       };
