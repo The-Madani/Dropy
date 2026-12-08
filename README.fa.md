@@ -14,9 +14,9 @@
 
 <span dir="ltr"><a href="README.md">English</a></span> · **فارسی**
 
-[![بررسی‌ها](https://github.com/The-Madani/Dropy/actions/workflows/check.yml/badge.svg)](https://github.com/The-Madani/Dropy/actions/workflows/check.yml)
-[![نسخهٔ ۰٫۱٫۰](https://img.shields.io/badge/version-v0.1.0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
-[![مجوز](https://img.shields.io/badge/license-GPL--3.0--only-087f6d?style=flat-square)](LICENSE)
+[![وضعیت بررسی](https://img.shields.io/github/actions/workflow/status/The-Madani/Dropy/check.yml?branch=main&label=%D8%A8%D8%B1%D8%B1%D8%B3%DB%8C&style=flat-square)](https://github.com/The-Madani/Dropy/actions/workflows/check.yml)
+[![نسخهٔ ۰٫۱٫۰](https://img.shields.io/badge/%D9%86%D8%B3%D8%AE%D9%87-%DB%B0%D9%AB%DB%B1%D9%AB%DB%B0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
+[![مجوز](https://img.shields.io/badge/%D9%85%D8%AC%D9%88%D8%B2-GPL--3.0--only-087f6d?style=flat-square)](LICENSE)
 
 [راهنمای نصب و شروع سریع](docs/GETTING_STARTED.fa.md) · [روش کار](#how-it-works) · [امنیت و حریم خصوصی](#security-and-privacy) · [دربارهٔ پروژه](#about)
 
