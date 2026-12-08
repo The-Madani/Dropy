@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
   CHUNK_SIZE,
+  LEGACY_CHUNK_SIZE,
   MAX_FILE_SIZE,
   PROTOCOL_VERSION,
   dataMessageSchema,
@@ -103,17 +104,22 @@ type Hash = ReturnType<typeof sha256.create>;
 type Outgoing = {
   file: File;
   offset: number;
+  chunkSize: number;
   running: boolean;
   generation: number;
   sample: number;
   sampleTime: number;
   wake?: () => void;
 };
+const MAX_IN_FLIGHT_BYTES = 1024 * 1024;
+const MAX_BUFFERED_BYTES = 256 * 1024;
+const ACK_INTERVAL_BYTES = CHUNK_SIZE * 4;
 type Incoming = {
   meta: FileMeta;
   sink?: Sink;
   hash: Hash;
   offset: number;
+  lastAcknowledged: number;
   sample: number;
   sampleTime: number;
   finalizing?: Promise<void>;
@@ -796,6 +802,7 @@ export class DropyEngine {
       this.outgoing.set(id, {
         file,
         offset: 0,
+        chunkSize: LEGACY_CHUNK_SIZE,
         running: false,
         generation: 0,
         sample: 0,
@@ -859,7 +866,14 @@ export class DropyEngine {
         return;
       }
       this.transfer(id, { status: 'receiving', location: item.sink.location });
-      if (!this.send(t.peerId, { type: 'accept', id, offset: item.offset })) {
+      if (
+        !this.send(t.peerId, {
+          type: 'accept',
+          id,
+          offset: item.offset,
+          chunkSize: CHUNK_SIZE,
+        })
+      ) {
         this.transfer(id, { status: 'paused' });
       }
     } catch (error) {
@@ -938,7 +952,13 @@ export class DropyEngine {
           this.send(peerId, { type: 'cancel', id: old.id, reason: 'Transfer ended.' });
         } else if (item?.sink && !item.finalizing) {
           this.transfer(old.id, { status: 'receiving' });
-          this.send(peerId, { type: 'accept', id: old.id, offset: item.offset });
+          item.lastAcknowledged = item.offset;
+          this.send(peerId, {
+            type: 'accept',
+            id: old.id,
+            offset: item.offset,
+            chunkSize: CHUNK_SIZE,
+          });
         }
         return;
       }
@@ -954,6 +974,7 @@ export class DropyEngine {
         meta: msg.file,
         hash: sha256.create(),
         offset: 0,
+        lastAcknowledged: 0,
         sample: 0,
         sampleTime: performance.now(),
       });
@@ -990,6 +1011,8 @@ export class DropyEngine {
         throw new Error('Invalid resume offset.');
       }
       out.offset = msg.offset;
+      // Older v1 peers omit this field and only accept the original 16 KiB chunks.
+      out.chunkSize = msg.chunkSize ?? LEGACY_CHUNK_SIZE;
       out.generation++;
       const generation = out.generation;
       out.wake?.();
@@ -1083,6 +1106,7 @@ export class DropyEngine {
       return;
     }
     if (offset < incoming.offset) {
+      incoming.lastAcknowledged = incoming.offset;
       this.send(peerId, { type: 'ack', id, offset: incoming.offset });
       return;
     }
@@ -1105,7 +1129,13 @@ export class DropyEngine {
         incoming.sampleTime = now;
         this.transfer(id, { bytes: incoming.offset, status: 'receiving', speed });
       }
-      this.send(peerId, { type: 'ack', id, offset: incoming.offset });
+      if (
+        incoming.offset - incoming.lastAcknowledged >= ACK_INTERVAL_BYTES ||
+        incoming.offset === t.size
+      ) {
+        incoming.lastAcknowledged = incoming.offset;
+        this.send(peerId, { type: 'ack', id, offset: incoming.offset });
+      }
     } catch (error) {
       this.cancel(id, 'Could not write the file. Check available storage.');
       throw error;
@@ -1122,8 +1152,8 @@ export class DropyEngine {
     const transport = this.connections.get(t.peerId)?.transport;
     const negotiatedMax = transport?.maxMessageSize;
     const chunkSize = Math.min(
-      CHUNK_SIZE,
-      negotiatedMax && Number.isFinite(negotiatedMax) ? negotiatedMax - 24 : CHUNK_SIZE,
+      out.chunkSize,
+      negotiatedMax && Number.isFinite(negotiatedMax) ? negotiatedMax - 24 : out.chunkSize,
     );
     if (chunkSize < 1) {
       out.running = false;
@@ -1156,7 +1186,10 @@ export class DropyEngine {
       }
       position = out.offset;
       while (position < out.file.size && valid()) {
-        if (position - out.offset >= 256 * 1024 || transport!.bufferedAmount > 256 * 1024) {
+        if (
+          position - out.offset >= MAX_IN_FLIGHT_BYTES ||
+          transport!.bufferedAmount > MAX_BUFFERED_BYTES
+        ) {
           await wait();
           continue;
         }

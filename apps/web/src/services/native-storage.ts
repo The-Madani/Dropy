@@ -82,7 +82,8 @@ export async function makeNativeSink(file: FileMeta, pickDestination = save): Pr
         if (offset !== received || offset + data.byteLength > file.size) {
           throw new Error('Unexpected file offset.');
         }
-        await staging.seek(offset, SeekMode.Start);
+        // Writes are required to be contiguous; keep the file cursor moving forward
+        // instead of paying for a separate filesystem IPC seek on every chunk.
         await writeAll(staging, new Uint8Array(data));
         received += data.byteLength;
       });

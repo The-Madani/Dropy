@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   CHUNK_SIZE,
+  LEGACY_CHUNK_SIZE,
   encodeChunk,
   decodeChunk,
   clientMessageSchema,
@@ -51,6 +52,16 @@ describe('Dropy transfer protocol', () => {
       dataMessageSchema.safeParse({ type: 'text', id: randomUUID(), text: 'x'.repeat(16001) })
         .success,
     ).toBe(false);
+  });
+  it('negotiates larger chunks while retaining the original v1 default', () => {
+    const legacy = { type: 'accept', id: randomUUID(), offset: 0 };
+    expect(dataMessageSchema.safeParse(legacy).success).toBe(true);
+    expect(dataMessageSchema.safeParse({ ...legacy, chunkSize: CHUNK_SIZE }).success).toBe(true);
+    expect(dataMessageSchema.safeParse({ ...legacy, chunkSize: CHUNK_SIZE + 1 }).success).toBe(
+      false,
+    );
+    expect(LEGACY_CHUNK_SIZE).toBe(16 * 1024);
+    expect(CHUNK_SIZE + 24).toBe(64 * 1024);
   });
   it('keeps file names inside a single safe path component', () => {
     const result = safeName('../../test\\evil\u0000.txt');

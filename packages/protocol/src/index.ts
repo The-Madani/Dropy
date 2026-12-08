@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 export const PROTOCOL_VERSION = 1;
-export const CHUNK_SIZE = 16 * 1024;
+// Native frames are capped at 64 KiB; leave room for the 24-byte chunk header.
+export const CHUNK_SIZE = 64 * 1024 - 24;
+// A missing chunkSize in `accept` identifies a peer on the older v1 protocol.
+export const LEGACY_CHUNK_SIZE = 16 * 1024;
 export const MAX_MEMORY_FILE = 128 * 1024 * 1024;
 export const MAX_FILE_SIZE = 1024 ** 4;
 export const deviceSchema = z.object({
@@ -51,6 +54,7 @@ export const dataMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('accept'),
     id: z.string().uuid(),
     offset: z.number().int().nonnegative(),
+    chunkSize: z.number().int().min(1).max(CHUNK_SIZE).optional(),
   }),
   z.object({
     type: z.literal('ack'),

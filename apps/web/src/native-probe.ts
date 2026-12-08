@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import { decodeChunk, encodeChunk } from '../../../packages/protocol/src';
+import { CHUNK_SIZE, decodeChunk, encodeChunk } from '../../../packages/protocol/src';
 import { NativeTransport } from './services/native-transport';
 import { makeNativeSink } from './services/native-storage';
 import { BaseDirectory, open, readDir, remove } from '@tauri-apps/plugin-fs';
@@ -45,6 +45,8 @@ export async function runNativeTransportProbe(jsonIpc = false) {
   const reconnectOffset = file.size / 2;
   let expectedInterruption = false;
   const id = crypto.randomUUID();
+  let transferStarted = 0;
+  let transferElapsedMs = 0;
   const sink = await makeNativeSink({ id, name: file.name, size: file.size, mime: file.type });
   const digest = sha256.create();
   const connection = new Promise<void>((resolve) => {
@@ -130,10 +132,11 @@ export async function runNativeTransportProbe(jsonIpc = false) {
       if (codes[0] !== codes[1]) {
         throw new Error('The native verification codes did not match.');
       }
+      transferStarted = performance.now();
       const sendRange = async (start: number, end: number) => {
-        for (let offset = start; offset < end; offset += 16_384) {
+        for (let offset = start; offset < end; offset += CHUNK_SIZE) {
           await first.send(
-            encodeChunk(id, offset, await file.slice(offset, offset + 16_384).arrayBuffer()),
+            encodeChunk(id, offset, await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer()),
           );
         }
       };
@@ -152,6 +155,7 @@ export async function runNativeTransportProbe(jsonIpc = false) {
       }
       await sendRange(reconnectOffset, file.size);
       await completed;
+      transferElapsedMs = Math.round(performance.now() - transferStarted);
       const actual = Array.from(digest.digest(), (value) =>
         value.toString(16).padStart(2, '0'),
       ).join('');
@@ -241,6 +245,8 @@ export async function runNativeTransportProbe(jsonIpc = false) {
         persianTypography,
         fileBytes: file.size,
         chunks,
+        transferElapsedMs,
+        transferBytesPerSecond: Math.round(file.size / (transferElapsedMs / 1000)),
         sha256: actual,
         verificationMatched: true,
         binaryIpc: !jsonIpc,

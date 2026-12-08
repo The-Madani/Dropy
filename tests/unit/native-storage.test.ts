@@ -64,6 +64,7 @@ describe('native receive storage', () => {
     const sink = await makeNativeSink(metadata(bytes.length));
     await sink.write(bytes.slice(0, 40000).buffer, 0);
     await sink.write(bytes.slice(40000).buffer, 40000);
+    expect(staging.handle.seek).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledTimes(1);
 

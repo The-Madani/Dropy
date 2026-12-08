@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { encodeChunk, type DataMessage } from '../../packages/protocol/src/index';
+import {
+  CHUNK_SIZE,
+  LEGACY_CHUNK_SIZE,
+  decodeChunk,
+  encodeChunk,
+  type DataMessage,
+} from '../../packages/protocol/src/index';
 import type { TransportEvents } from '../../apps/web/src/services/transport';
 import type { Sink } from '../../apps/web/src/services/storage';
 
@@ -55,7 +61,14 @@ function storage(value: string | null = null) {
 async function connectedEngine() {
   let message!: (text: string) => void;
   let events!: TransportEvents;
-  const send = vi.fn(async (_data: string | ArrayBuffer) => {});
+  const send = vi.fn(async (data: string | ArrayBuffer) => {
+    if (typeof data !== 'string') {
+      const chunk = decodeChunk(data);
+      void events.message(
+        JSON.stringify({ type: 'ack', id: chunk.id, offset: chunk.offset + chunk.data.byteLength }),
+      );
+    }
+  });
   connectSignal.mockImplementation(async (_origin, handlers) => {
     message = handlers.message;
     return { isOpen: true, send: vi.fn(async () => {}), close: vi.fn(async () => {}) };
@@ -81,6 +94,8 @@ async function connectedEngine() {
     events,
     sent: () =>
       send.mock.calls.flatMap(([data]) => (typeof data === 'string' ? [JSON.parse(data)] : [])),
+    binaryFrames: () =>
+      send.mock.calls.flatMap(([data]) => (typeof data === 'string' ? [] : [data])),
     control: (data: DataMessage) => events.message(JSON.stringify(data)),
   };
 }
@@ -120,6 +135,12 @@ describe('receive finalization', () => {
     const { engine, control, events, sent } = await connectedEngine();
     await control({ type: 'offer', file });
     await engine.acceptFile(file.id);
+    expect(sent()).toContainEqual({
+      type: 'accept',
+      id: file.id,
+      offset: 0,
+      chunkSize: CHUNK_SIZE,
+    });
     await events.message(encodeChunk(file.id, 0, bytes.buffer));
     await control({ type: 'finish', id: file.id, digest });
     expect(engine.getSnapshot().transfers[0].status).toBe('verifying');
@@ -156,6 +177,52 @@ describe('receive finalization', () => {
     expect(historyStore.add).toHaveBeenCalledOnce();
   });
 
+  it('batches native acknowledgements but always acknowledges the final partial window', async () => {
+    const target = sink();
+    makeSink.mockResolvedValue(target);
+    const { engine, control, events, sent } = await connectedEngine();
+    const largeFile = { ...file, size: CHUNK_SIZE * 5 };
+    const data = new Uint8Array(CHUNK_SIZE);
+    await control({ type: 'offer', file: largeFile });
+    await engine.acceptFile(file.id);
+
+    for (let index = 0; index < 4; index++) {
+      await events.message(encodeChunk(file.id, index * CHUNK_SIZE, data.slice().buffer));
+    }
+    const acknowledgements = () => sent().filter((message) => message.type === 'ack');
+    expect(acknowledgements()).toEqual([{ type: 'ack', id: file.id, offset: CHUNK_SIZE * 4 }]);
+
+    await events.message(encodeChunk(file.id, CHUNK_SIZE * 4, data.slice().buffer));
+    expect(acknowledgements()).toEqual([
+      { type: 'ack', id: file.id, offset: CHUNK_SIZE * 4 },
+      { type: 'ack', id: file.id, offset: CHUNK_SIZE * 5 },
+    ]);
+  });
+
+  it('releases a legacy sender at its 256 KiB in-flight limit', async () => {
+    const target = sink();
+    makeSink.mockResolvedValue(target);
+    const { engine, control, events, sent } = await connectedEngine();
+    const transferSize = LEGACY_CHUNK_SIZE * 16 + 1;
+    const legacyFile = { ...file, size: transferSize };
+    const data = new Uint8Array(LEGACY_CHUNK_SIZE);
+    await control({ type: 'offer', file: legacyFile });
+    await engine.acceptFile(file.id);
+
+    for (let index = 0; index < 16; index++) {
+      await events.message(encodeChunk(file.id, index * LEGACY_CHUNK_SIZE, data.slice().buffer));
+    }
+    expect(sent().filter((message) => message.type === 'ack')).toEqual([
+      { type: 'ack', id: file.id, offset: LEGACY_CHUNK_SIZE * 16 },
+    ]);
+
+    await events.message(encodeChunk(file.id, LEGACY_CHUNK_SIZE * 16, new Uint8Array([1]).buffer));
+    expect(sent().filter((message) => message.type === 'ack')).toEqual([
+      { type: 'ack', id: file.id, offset: LEGACY_CHUNK_SIZE * 16 },
+      { type: 'ack', id: file.id, offset: transferSize },
+    ]);
+  });
+
   it('cancels corrupt contents without opening a save picker', async () => {
     const target = sink();
     makeSink.mockResolvedValue(target);
@@ -167,6 +234,39 @@ describe('receive finalization', () => {
     expect(engine.getSnapshot().transfers[0].status).toBe('cancelled');
     expect(target.abort).toHaveBeenCalledOnce();
     expect(target.finish).not.toHaveBeenCalled();
+  });
+});
+
+describe('transfer chunk negotiation', () => {
+  it('uses the larger negotiated chunks and preserves ordered acknowledgements', async () => {
+    const { engine, control, binaryFrames, sent } = await connectedEngine();
+    const file = new File([new Uint8Array(1024 * 1024)], 'large.bin');
+    expect(engine.sendFiles(peer.id, [file])).toBe(true);
+    const transfer = engine.getSnapshot().transfers[0];
+    await control({ type: 'accept', id: transfer.id, offset: 0, chunkSize: CHUNK_SIZE });
+    await vi.waitFor(() => expect(sent().some((message) => message.type === 'finish')).toBe(true));
+
+    const chunks = binaryFrames().map(decodeChunk);
+    expect(chunks).toHaveLength(17);
+    expect(chunks.map(({ offset }) => offset)).toEqual(
+      Array.from({ length: chunks.length }, (_, index) => index * CHUNK_SIZE),
+    );
+    expect(chunks.at(-1)?.data.byteLength).toBe(1024 * 1024 - CHUNK_SIZE * 16);
+    await control({ type: 'complete', id: transfer.id });
+    expect(engine.getSnapshot().transfers[0].status).toBe('completed');
+  });
+
+  it('falls back to 16 KiB chunks when communicating with an older v1 receiver', async () => {
+    const { engine, control, binaryFrames, sent } = await connectedEngine();
+    const file = new File([new Uint8Array(1024 * 1024)], 'legacy.bin');
+    expect(engine.sendFiles(peer.id, [file])).toBe(true);
+    const transfer = engine.getSnapshot().transfers[0];
+    await control({ type: 'accept', id: transfer.id, offset: 0 });
+    await vi.waitFor(() => expect(sent().some((message) => message.type === 'finish')).toBe(true));
+
+    const chunks = binaryFrames().map(decodeChunk);
+    expect(chunks).toHaveLength(64);
+    expect(chunks.every(({ data }) => data.byteLength === LEGACY_CHUNK_SIZE)).toBe(true);
   });
 });
 
