@@ -45,13 +45,15 @@ download an installer; local pairing and transfers are designed to stay on your 
 Get the current build from **[GitHub Releases](https://github.com/The-Madani/Dropy/releases/latest)**.
 Choose the installer for your system:
 
-| Device              | Release asset                  | Notes                                                                                           |
-| ------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Linux x64           | `.AppImage`, `.deb`, or `.rpm` | The package formats have the same app; distribution WebKitGTK 4.1 dependencies may be required. |
-| Windows x64         | `.exe` or `.msi`               | The installer includes the offline WebView2 runtime.                                            |
-| macOS Apple Silicon | `aarch64.dmg`                  | For arm64 Macs.                                                                                 |
-| macOS Intel         | `x64.dmg`                      | For Intel Macs.                                                                                 |
-| Android 7+          | Universal `.apk`               | Supports ARM32 and ARM64. Install only the release-signed APK for normal use.                   |
+| Device              | Release asset                   | Notes                                                                                           |
+| ------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Linux x64           | `.AppImage`, `.deb`, or `.rpm`  | The package formats have the same app; distribution WebKitGTK 4.1 dependencies may be required. |
+| Windows x64         | `.exe` or `.msi`                | The installer includes the offline WebView2 runtime.                                            |
+| macOS Apple Silicon | `Dropy_1.0.0_macOS_aarch64.dmg` | For arm64 Macs.                                                                                 |
+| macOS Intel         | `Dropy_1.0.0_macOS_x64.dmg`     | For Intel Macs.                                                                                 |
+| Android 7+          | Universal `.apk`                | Supports ARM32 and ARM64. Install only the release-signed APK for normal use.                   |
+
+Every installer filename includes its operating system: `Linux`, `Windows`, `macOS`, or `Android`. Download one matching file for your device.
 
 Release assets include SHA-256 checksums. See the **[installation and first-transfer guide](docs/GETTING_STARTED.md)** for setup steps and verification instructions.
 

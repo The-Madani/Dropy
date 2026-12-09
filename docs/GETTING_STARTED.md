@@ -12,40 +12,40 @@ Choose the package for your device from **[the latest Dropy release](https://git
 
 ### Linux x64
 
-Choose one package from the release:
+Choose one package from the release. Installer names include `Linux`, `Windows`, `macOS`, or `Android` so you can identify the operating system before downloading.
 
 - **AppImage:** make the downloaded file executable, then open it:
 
   ```sh
-  chmod +x Dropy_1.0.0_amd64.AppImage
-  ./Dropy_1.0.0_amd64.AppImage
+  chmod +x Dropy_1.0.0_Linux_amd64.AppImage
+  ./Dropy_1.0.0_Linux_amd64.AppImage
   ```
 
 - **Debian or Ubuntu:** install the `.deb` with your package installer, or run:
 
   ```sh
-  sudo apt install ./Dropy_1.0.0_amd64.deb
+  sudo apt install ./Dropy_1.0.0_Linux_amd64.deb
   ```
 
 - **Fedora or another RPM distribution:** install the `.rpm` with your package manager, or run:
 
   ```sh
-  sudo dnf install ./Dropy-1.0.0-1.x86_64.rpm
+  sudo dnf install ./Dropy_1.0.0_Linux_x86_64.rpm
   ```
 
 Linux packages use the system WebKitGTK 4.1 runtime. Your distribution may need to install that dependency.
 
 ### Windows x64
 
-Download either the `.exe` setup program or the `.msi` installer and follow its prompts. The installer includes the offline WebView2 runtime. Windows may show a SmartScreen warning because the package is not signed with a store-verified publisher certificate; do not turn off Windows protection to install it.
+Download `Dropy_1.0.0_Windows_x64-setup.exe` or `Dropy_1.0.0_Windows_x64_en-US.msi` and follow its prompts. Choose EXE for a normal installation; both install the same app. The installer includes the offline WebView2 runtime. Windows may show a SmartScreen warning because the package is not signed with a store-verified publisher certificate; do not turn off Windows protection to install it.
 
 ### macOS
 
-Choose the `.dmg` for your Mac: `aarch64` for Apple Silicon or `x64` for Intel. Open the disk image and move Dropy to Applications. These images are not signed with an Apple Developer ID or notarized. If macOS blocks the app, do not disable Gatekeeper; use a signed build when one is available.
+Choose `Dropy_1.0.0_macOS_aarch64.dmg` for Apple Silicon or `Dropy_1.0.0_macOS_x64.dmg` for Intel. Open the disk image and move Dropy to Applications. These images are not signed with an Apple Developer ID or notarized. If macOS blocks the app, do not disable Gatekeeper; use a signed build when one is available.
 
 ### Android 7 and newer
 
-Download and install **`dropy-android7plus-release.apk`**. It supports ARM32 and ARM64 and is signed with Dropy's release key. Android can ask you to allow the file manager or browser to install this APK, and Play Protect may show an unknown-publisher review. Do not install the debug preview as an update to the release app, and do not disable Play Protect.
+Download and install **`Dropy_1.0.0_Android_7plus_arm32-arm64.apk`**. It supports ARM32 and ARM64 and is signed with Dropy's release key. Android can ask you to allow the file manager or browser to install this APK, and Play Protect may show an unknown-publisher review. Do not install the debug preview as an update to the release app, and do not disable Play Protect.
 
 ## 2. Verify the download
 
@@ -58,7 +58,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 On Windows, calculate a file's hash with PowerShell and compare it with the matching line in `SHA256SUMS`:
 
 ```powershell
-Get-FileHash .\Dropy_1.0.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Dropy_1.0.0_Windows_x64-setup.exe -Algorithm SHA256
 ```
 
 If the hash differs, delete that download and fetch it again from GitHub Releases.

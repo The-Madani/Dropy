@@ -70,7 +70,7 @@
 <h3 dir="rtl" align="right">اندروید</h3>
 
 <p dir="rtl" align="right">
-فقط فایل <code dir="ltr">dropy-android7plus-release.apk</code> را نصب کن؛ این نسخه برای اندروید ۷ به بالا و پردازنده‌های <span dir="ltr">ARM32</span> و <span dir="ltr">ARM64</span> ساخته شده و با کلید انتشار امضا شده است. پیش‌نمایش <span dir="ltr">debug</span> برای انتشار نیست و با نسخهٔ انتشار جایگزین نمی‌شود. هشدار <span dir="ltr">Play Protect</span> یا نصب از منبع ناشناس ممکن است نمایش داده شود؛ محافظت اندروید را خاموش نکن.
+فقط فایل <code dir="ltr">Dropy_1.0.0_Android_7plus_arm32-arm64.apk</code> را نصب کن؛ این نسخه برای اندروید ۷ به بالا و پردازنده‌های <span dir="ltr">ARM32</span> و <span dir="ltr">ARM64</span> ساخته شده و با کلید انتشار امضا شده است. پیش‌نمایش <span dir="ltr">debug</span> برای انتشار نیست و با نسخهٔ انتشار جایگزین نمی‌شود. هشدار <span dir="ltr">Play Protect</span> یا نصب از منبع ناشناس ممکن است نمایش داده شود؛ محافظت اندروید را خاموش نکن.
 </p>
 
 <h2 id="verify-download" dir="rtl" align="right">بررسی فایل دریافت‌شده</h2>

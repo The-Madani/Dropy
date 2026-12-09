@@ -18,7 +18,7 @@
 
 <h3 dir="rtl" align="right">لینوکس، معماری <span dir="ltr">x64</span></h3>
 
-<p dir="rtl" align="right">یکی از بسته‌های صفحهٔ انتشار را بر اساس توزیعت انتخاب کن:</p>
+<p dir="rtl" align="right">یکی از بسته‌های صفحهٔ انتشار را بر اساس توزیعت انتخاب کن. نام سیستم‌عامل در اسم همهٔ فایل‌های نصب آمده است: <code dir="ltr">Linux</code>، <code dir="ltr">Windows</code>، <code dir="ltr">macOS</code> یا <code dir="ltr">Android</code>.</p>
 
 <h4 dir="rtl" align="right">فایل <span dir="ltr">AppImage</span></h4>
 
@@ -27,8 +27,8 @@
 <div dir="ltr" align="left">
 
 ```sh
-chmod +x Dropy_1.0.0_amd64.AppImage
-./Dropy_1.0.0_amd64.AppImage
+chmod +x Dropy_1.0.0_Linux_amd64.AppImage
+./Dropy_1.0.0_Linux_amd64.AppImage
 ```
 
 </div>
@@ -40,7 +40,7 @@ chmod +x Dropy_1.0.0_amd64.AppImage
 <div dir="ltr" align="left">
 
 ```sh
-sudo apt install ./Dropy_1.0.0_amd64.deb
+sudo apt install ./Dropy_1.0.0_Linux_amd64.deb
 ```
 
 </div>
@@ -52,7 +52,7 @@ sudo apt install ./Dropy_1.0.0_amd64.deb
 <div dir="ltr" align="left">
 
 ```sh
-sudo dnf install ./Dropy-1.0.0-1.x86_64.rpm
+sudo dnf install ./Dropy_1.0.0_Linux_x86_64.rpm
 ```
 
 </div>
@@ -61,15 +61,15 @@ sudo dnf install ./Dropy-1.0.0-1.x86_64.rpm
 
 <h3 dir="rtl" align="right">ویندوز، معماری <span dir="ltr">x64</span></h3>
 
-<p dir="rtl" align="right">نصب‌کنندهٔ <code dir="ltr">exe</code> یا <code dir="ltr">msi</code> را دانلود و اجرا کن و مراحل را ادامه بده. بسته، محیط <code dir="ltr">WebView2</code> را هم دارد. چون گواهی ناشرِ موردتأیید فروشگاه ندارد، ویندوز ممکن است هشدار <code dir="ltr">SmartScreen</code> نشان بدهد؛ برای نصب، محافظت ویندوز را خاموش نکن.</p>
+<p dir="rtl" align="right">فایل <code dir="ltr">Dropy_1.0.0_Windows_x64-setup.exe</code> یا <code dir="ltr">Dropy_1.0.0_Windows_x64_en-US.msi</code> را دانلود و اجرا کن. برای نصب معمولی فایل <code dir="ltr">EXE</code> را انتخاب کن؛ هر دو همان برنامه را نصب می‌کنند. بسته، محیط <code dir="ltr">WebView2</code> را هم دارد. چون گواهی ناشرِ موردتأیید فروشگاه ندارد، ویندوز ممکن است هشدار <code dir="ltr">SmartScreen</code> نشان بدهد؛ برای نصب، محافظت ویندوز را خاموش نکن.</p>
 
 <h3 dir="rtl" align="right">مک</h3>
 
-<p dir="rtl" align="right">فایل <code dir="ltr">dmg</code> مناسب دستگاهت را بگیر: <code dir="ltr">aarch64</code> برای مک‌های <span dir="ltr">Apple Silicon</span> و <code dir="ltr">x64</code> برای مک‌های اینتل. فایل را باز کن و برنامه را به پوشهٔ <span dir="ltr">Applications</span> بکش. این نسخه گواهی <span dir="ltr">Apple Developer ID</span> و تأیید <span dir="ltr">notarization</span> ندارد. اگر <span dir="ltr">macOS</span> جلوی اجرا را گرفت، <span dir="ltr">Gatekeeper</span> را خاموش نکن؛ از نسخهٔ امضاشده استفاده کن، اگر در دسترس بود.</p>
+<p dir="rtl" align="right">فایل <code dir="ltr">Dropy_1.0.0_macOS_aarch64.dmg</code> را برای مک‌های <span dir="ltr">Apple Silicon</span> و <code dir="ltr">Dropy_1.0.0_macOS_x64.dmg</code> را برای مک‌های اینتل بگیر. فایل را باز کن و برنامه را به پوشهٔ <span dir="ltr">Applications</span> بکش. این نسخه گواهی <span dir="ltr">Apple Developer ID</span> و تأیید <span dir="ltr">notarization</span> ندارد. اگر <span dir="ltr">macOS</span> جلوی اجرا را گرفت، <span dir="ltr">Gatekeeper</span> را خاموش نکن؛ از نسخهٔ امضاشده استفاده کن، اگر در دسترس بود.</p>
 
 <h3 dir="rtl" align="right">اندروید ۷ به بالا</h3>
 
-<p dir="rtl" align="right">فقط فایل <strong><code dir="ltr">dropy-android7plus-release.apk</code></strong> را نصب کن. این <span dir="ltr">APK</span> برای پردازنده‌های <code dir="ltr">ARM32</code> و <code dir="ltr">ARM64</code> است و با کلید انتشار <span dir="ltr">Dropy</span> امضا شده. ممکن است اندروید اجازهٔ نصب از فایل‌منیجر یا مرورگر را بخواهد؛ <span dir="ltr">Play Protect</span> هم ممکن است ناشر ناشناس را بررسی کند. پیش‌نمایش <code dir="ltr">debug</code> را به‌جای نسخهٔ انتشار نصب نکن و <span dir="ltr">Play Protect</span> را خاموش نکن.</p>
+<p dir="rtl" align="right">فقط فایل <strong><code dir="ltr">Dropy_1.0.0_Android_7plus_arm32-arm64.apk</code></strong> را نصب کن. این <span dir="ltr">APK</span> برای پردازنده‌های <code dir="ltr">ARM32</code> و <code dir="ltr">ARM64</code> است و با کلید انتشار <span dir="ltr">Dropy</span> امضا شده. ممکن است اندروید اجازهٔ نصب از فایل‌منیجر یا مرورگر را بخواهد؛ <span dir="ltr">Play Protect</span> هم ممکن است ناشر ناشناس را بررسی کند. پیش‌نمایش <code dir="ltr">debug</code> را به‌جای نسخهٔ انتشار نصب نکن و <span dir="ltr">Play Protect</span> را خاموش نکن.</p>
 
 <h2 dir="rtl" align="right">۲. بررسی فایل دانلودشده</h2>
 
@@ -88,7 +88,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 <div dir="ltr" align="left">
 
 ```powershell
-Get-FileHash .\Dropy_1.0.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Dropy_1.0.0_Windows_x64-setup.exe -Algorithm SHA256
 ```
 
 </div>
