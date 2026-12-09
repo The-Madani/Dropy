@@ -679,7 +679,7 @@ function App() {
           </div>
           <div className="sidebar-version">
             <span>
-              Dropy <span className="muted">0.1.0</span>
+              Dropy <span className="muted">1.0.0</span>
             </span>
             <a href="https://github.com/The-Madani/Dropy" target="_blank" rel="noreferrer">
               {t('Open source', 'متن‌باز')}

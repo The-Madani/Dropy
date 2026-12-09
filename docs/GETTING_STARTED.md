@@ -17,20 +17,20 @@ Choose one package from the release:
 - **AppImage:** make the downloaded file executable, then open it:
 
   ```sh
-  chmod +x Dropy_0.1.0_amd64.AppImage
-  ./Dropy_0.1.0_amd64.AppImage
+  chmod +x Dropy_1.0.0_amd64.AppImage
+  ./Dropy_1.0.0_amd64.AppImage
   ```
 
 - **Debian or Ubuntu:** install the `.deb` with your package installer, or run:
 
   ```sh
-  sudo apt install ./Dropy_0.1.0_amd64.deb
+  sudo apt install ./Dropy_1.0.0_amd64.deb
   ```
 
 - **Fedora or another RPM distribution:** install the `.rpm` with your package manager, or run:
 
   ```sh
-  sudo dnf install ./Dropy-0.1.0-1.x86_64.rpm
+  sudo dnf install ./Dropy-1.0.0-1.x86_64.rpm
   ```
 
 Linux packages use the system WebKitGTK 4.1 runtime. Your distribution may need to install that dependency.
@@ -58,7 +58,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 On Windows, calculate a file's hash with PowerShell and compare it with the matching line in `SHA256SUMS`:
 
 ```powershell
-Get-FileHash .\Dropy_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Dropy_1.0.0_x64-setup.exe -Algorithm SHA256
 ```
 
 If the hash differs, delete that download and fetch it again from GitHub Releases.

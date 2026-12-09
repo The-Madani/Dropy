@@ -17,7 +17,7 @@
 <span dir="ltr"><a href="README.md">English</a></span> · **فارسی**
 
 [![وضعیت بررسی](https://img.shields.io/github/actions/workflow/status/The-Madani/Dropy/check.yml?branch=main&label=%D8%A8%D8%B1%D8%B1%D8%B3%DB%8C&style=flat-square)](https://github.com/The-Madani/Dropy/actions/workflows/check.yml)
-[![نسخهٔ ۰٫۱٫۰](https://img.shields.io/badge/%D9%86%D8%B3%D8%AE%D9%87-%DB%B0%D9%AB%DB%B1%D9%AB%DB%B0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
+[![نسخهٔ ۱٫۰٫۰](https://img.shields.io/badge/%D9%86%D8%B3%D8%AE%D9%87-%DB%B1%D9%AB%DB%B0%D9%AB%DB%B0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
 [![مجوز](https://img.shields.io/badge/%D9%85%D8%AC%D9%88%D8%B2-GPL--3.0--only-087f6d?style=flat-square)](LICENSE)
 
 [راهنمای نصب و شروع سریع](docs/GETTING_STARTED.fa.md) · [روش کار](#how-it-works) · [امنیت و حریم خصوصی](#security-and-privacy) · [دربارهٔ پروژه](#about)
@@ -170,7 +170,7 @@ npm run test:e2e
 <h2 id="about" dir="rtl" align="right">دربارهٔ پروژه</h2>
 
 <ul dir="rtl" align="right">
-  <li><b>نسخه:</b> ۰٫۱٫۰؛ نخستین انتشار عمومی.</li>
+  <li><b>نسخه:</b> ۱٫۰٫۰؛ نخستین انتشار عمومی.</li>
   <li><b>هدف دانلود:</b> <span dir="ltr">Linux x64</span>، <span dir="ltr">Windows x64</span>، <span dir="ltr">macOS</span> برای اینتل و <span dir="ltr">Apple Silicon</span>، و اندروید ۷ به بالا برای <span dir="ltr">ARM32/ARM64</span>.</li>
   <li><b>پشتیبانی نمی‌شود:</b> <span dir="ltr">iOS</span>، انتقال ابری و انتقال اینترنتی میان شبکه‌های جدا.</li>
   <li><b>مجوز:</b> <a href="LICENSE"><span dir="ltr">GPL-3.0-only</span></a>.</li>

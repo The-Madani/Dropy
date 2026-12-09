@@ -17,6 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK and Rust targets
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
@@ -32,13 +33,29 @@ jobs:
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           mkdir -p .cache
-          python3 -u scripts/build-android.py --kind debug 2>&1 | tee .cache/android-build.log
+          for attempt in 1 2 3; do
+            if python3 -u scripts/build-android.py --kind debug 2>&1 | tee .cache/android-build.log; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504)' .cache/android-build.log; then
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
       - name: Build unsigned Android 7+ ARM32 and ARM64 release APK
         shell: bash
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
           mkdir -p .cache
-          npm run android:build -- --ci --target aarch64 armv7 2>&1 | tee .cache/android-release-build.log
+          for attempt in 1 2 3; do
+            if npm run android:build -- --ci --target aarch64 armv7 2>&1 | tee .cache/android-release-build.log; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code (429|502|503|504)' .cache/android-release-build.log; then
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
       - name: Stage unsigned release APK
         run: |
           python3 - <<'PY'
@@ -73,7 +90,9 @@ jobs:
         if: always()
         with:
           name: dropy-android-build-log
-          path: .cache/android-build.log
+          path: |
+            .cache/android-build.log
+            .cache/android-release-build.log
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-# Version 0.1.0 readiness
+# Version 1.0.0 readiness
 
 The final gate is physical installation and app-to-app validation. Passing automated tests
 or creating an installer does not establish operating-system compatibility.

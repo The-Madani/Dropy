@@ -15,7 +15,7 @@ No account. No cloud upload. No public server needed for a local transfer.
 [English](README.md) · [فارسی](README.fa.md)
 
 [![Checks](https://github.com/The-Madani/Dropy/actions/workflows/check.yml/badge.svg)](https://github.com/The-Madani/Dropy/actions/workflows/check.yml)
-[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
+[![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-087f6d?style=flat-square)](https://github.com/The-Madani/Dropy/releases/latest)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-087f6d?style=flat-square)](LICENSE)
 
 [Install & get started](docs/GETTING_STARTED.md) · [How it works](#how-it-works) · [Security and privacy](#security-and-privacy) · [Development](#development)
@@ -163,7 +163,7 @@ resume after an injected interruption. Automated tests do not replace device-spe
 
 ## Project
 
-- **Version:** 0.1.0 initial public release
+- **Version:** 1.0.0 initial public release
 - **Download targets:** Linux x64, Windows x64, macOS Intel/Apple Silicon, Android 7+ ARM32/ARM64
 - **Not supported:** iOS, cloud relay, transfers between unrelated networks
 - **License:** [GPL-3.0-only](LICENSE)

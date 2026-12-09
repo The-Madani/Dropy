@@ -27,8 +27,8 @@
 <div dir="ltr" align="left">
 
 ```sh
-chmod +x Dropy_0.1.0_amd64.AppImage
-./Dropy_0.1.0_amd64.AppImage
+chmod +x Dropy_1.0.0_amd64.AppImage
+./Dropy_1.0.0_amd64.AppImage
 ```
 
 </div>
@@ -40,7 +40,7 @@ chmod +x Dropy_0.1.0_amd64.AppImage
 <div dir="ltr" align="left">
 
 ```sh
-sudo apt install ./Dropy_0.1.0_amd64.deb
+sudo apt install ./Dropy_1.0.0_amd64.deb
 ```
 
 </div>
@@ -52,7 +52,7 @@ sudo apt install ./Dropy_0.1.0_amd64.deb
 <div dir="ltr" align="left">
 
 ```sh
-sudo dnf install ./Dropy-0.1.0-1.x86_64.rpm
+sudo dnf install ./Dropy-1.0.0-1.x86_64.rpm
 ```
 
 </div>
@@ -88,7 +88,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 <div dir="ltr" align="left">
 
 ```powershell
-Get-FileHash .\Dropy_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Dropy_1.0.0_x64-setup.exe -Algorithm SHA256
 ```
 
 </div>

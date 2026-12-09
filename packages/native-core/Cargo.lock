@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "dropy-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "dropy-transport",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "dropy-transport"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "if-addrs",
  "rcgen",
